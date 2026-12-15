@@ -1,5 +1,25 @@
 # Benchmark baseline
 
+## Whole-life insurance with a constant yield curve
+
+With FinanceModels on the Julia load path, `benchmark/baseline.jl` measures
+whole-life insurance on the select row for age 30 of table 1118 using both
+`FinanceModels.Yield.Constant(0.04)` and `0.04`. It checks that both give the
+same present value. The curve benchmark is optional so FinanceModels remains
+outside the package dependencies.
+
+Moving the settlement check outside the forward loop gave the following
+results on Julia 1.13.4, FinanceModels 7.7.0 and FinanceCore 3.3.0. These
+are medians of five one-second BenchmarkTools medians for each prebuilt
+contract. Allocations were unchanged.
+
+| Discount input | Before (650b6c3) | After | Allocations | Bytes |
+|---|---:|---:|---:|---:|
+| `Yield.Constant(0.04)` | 3.526 μs | 3.255 μs | 20 | 784 |
+| `0.04` | 3.875 μs | 3.755 μs | 20 | 768 |
+
+## Original baseline
+
 Recorded on branch `refactor/01-baseline-mt3` (PR 1), after the MortalityTables 3 migration and before any algorithm changes. PR 4 sets its budgets from these numbers. The baseline uses MortalityTables 3 rather than `master`'s 2.6, so that later comparisons share a dependency set.
 
 Reproduce with `julia --project=. benchmark/baseline.jl`. Times are the minimum of 20 runs after a warm-up. Compare them only against runs on the same machine. Mortality-read counts are exact and machine-independent.

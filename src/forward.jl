@@ -140,11 +140,17 @@ function discount_states(contract, model, curve, grid, start, index, ::Type{T}) 
     t₀ = first(grid)
     values = map(_ -> zero(T), contract)
     if needs_occupancy(contract)
-        on_grid = all(c -> _grid_settlement(c, grid), Base.values(contract))
-        values, _ = forward(values, contract, model, grid, start, index, T) do acc, k, due, _
-            d = discount(curve, t₀, grid[k])
-            on_grid && return map((v, x) -> v + d * x, acc, due)
-            map((v, x, c) -> _add_discounted(v, x, c, d, curve, t₀, grid[k]), acc, due, contract)
+        if all(c -> _grid_settlement(c, grid), Base.values(contract))
+            values, _ = forward(values, contract, model, grid, start, index, T) do acc, k, due, _
+                d = discount(curve, t₀, grid[k])
+                map((v, x) -> v + d * x, acc, due)
+            end
+        else
+            values, _ = forward(values, contract, model, grid, start, index, T) do acc, k, due, _
+                t = grid[k]
+                d = discount(curve, t₀, t)
+                map((v, x, c) -> _add_discounted(v, x, c, d, curve, t₀, t), acc, due, contract)
+            end
         end
     end
     return map((c, v) -> component_before(c, v, curve, t₀, T), contract, values)
