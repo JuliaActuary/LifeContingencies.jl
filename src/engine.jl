@@ -190,8 +190,9 @@ end
 
 check_grid(model, grid) = check_grid(grid)
 function check_grid(grid)
-    all(isfinite,grid) || throw(ArgumentError("grid times must be finite"))
     isempty(grid) && throw(ArgumentError("the grid is empty"))
+    # Strict order between finite endpoints guarantees finite interior dates.
+    isfinite(first(grid)) && isfinite(last(grid)) || throw(ArgumentError("grid times must be finite"))
     for k in firstindex(grid):lastindex(grid)-1
         grid[k] < grid[k+1] || throw(ArgumentError("grid times must increase strictly; got $(grid[k]) then $(grid[k+1])"))
     end

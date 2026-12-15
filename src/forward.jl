@@ -63,7 +63,9 @@ end
 
 # Move the mass in `current` over `interval` into `next`, adding the transition payments for
 # the interval to `due`.
-function advance!(next, current, contract, model, interval, index, due, ::Type{T}) where {T}
+# Inline this barrier so that a contract containing only state and certain
+# rewards drops the unused transition-payment arithmetic in the inner loop.
+@inline function advance!(next, current, contract, model, interval, index, due, ::Type{T}) where {T}
     for i in current.positions
         p = current.mass[i]
         iszero(p) && continue
