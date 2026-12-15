@@ -272,7 +272,7 @@ function joint_row(::Frasier, lives, interval, state)
 end
 joint_row(assumption, lives, interval, state) = unsupported(assumption)
 
-function life_pair(l::SingleLife, a, b)
+@inline function life_pair(l::SingleLife, a, b)
     if l.mortality isa AbstractVector && b>omega(l)
         p = survival(l,a,b)
         return p,one(p)-p
@@ -304,6 +304,7 @@ function mt.decrement(l::JointLife,a,b)
     death_mass(l,a,b)/p
 end
 function mt.decrement(l::JointLife,t)
+    l.joint_assumption isa Independent || unsupported(l.joint_assumption)
     x,y = l.lives
     l.contingency isa FirstToDie ? mt.decrement(x,t)+survival(x,t)*mt.decrement(y,t) :
         mt.decrement(x,t)*mt.decrement(y,t)

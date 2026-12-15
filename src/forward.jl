@@ -9,7 +9,7 @@ Reachable states are discovered from `initial` by following [`transitions`](@ref
 is validated as it is used. `numbertype` is the number type for occupancy and amounts, for
 example `BigFloat` or a dual-number type.
 """
-function project(contract::NamedTuple, model; grid, initial, history::Bool=false, numbertype::Type=Float64)
+function project(contract::NamedTuple, model; grid, initial, history::Bool = false, numbertype::Type = Float64)
     check_contract(contract)
     check_grid(model, grid)
     start = distribution_pairs(initial)
@@ -23,7 +23,7 @@ function project_states(contract, model, grid, start, index, ::Type{T}, history)
     S = eltype(index.states)
     n = length(grid)
     amounts = map(_ -> Vector{T}(undef, n), contract)
-    occupancy = history ? Vector{Dict{S,T}}(undef, n) : nothing
+    occupancy = history ? Vector{Dict{S, T}}(undef, n) : nothing
     _, final = forward(nothing, contract, model, grid, start, index, T) do _, k, due, current
         map((a, d) -> (a[k] = d; nothing), amounts, due)
         isnothing(occupancy) || (occupancy[k] = snapshot(index, current))
@@ -54,7 +54,7 @@ function forward(step, acc, contract, model, grid, start, index, ::Type{T}) wher
         end
         acc = step(acc, k, due, current)
         k == n && break
-        due = advance!(next, current, contract, model, Interval(t, grid[k+1]), index, nothing_due, T)
+        due = advance!(next, current, contract, model, Interval(t, grid[k + 1]), index, nothing_due, T)
         clear!(current)
         current, next = next, current
     end
@@ -83,19 +83,19 @@ add_transition_amounts(due, contract, pq, interval, from, to) =
 
 component_cashflows(::StatePayment, amounts, grid) = [Cashflow(amounts[k], grid[k]) for k in eachindex(grid)]
 function component_cashflows(c::TransitionPayment, amounts, grid)
-    dates = [settlement(c,grid[k]) for k in 2:length(grid)]
+    dates = [settlement(c, grid[k]) for k in 2:length(grid)]
     issorted(dates) || throw(ArgumentError("settlement dates must be nondecreasing"))
-    flows = [Cashflow(amounts[k+1],dates[k]) for k in eachindex(dates)]
+    flows = [Cashflow(amounts[k + 1], dates[k]) for k in eachindex(dates)]
     j = 0
     for cf in flows
-        if j>0 && flows[j].time==cf.time
-            flows[j] = Cashflow(flows[j].amount+cf.amount,cf.time)
+        if j > 0 && flows[j].time == cf.time
+            flows[j] = Cashflow(flows[j].amount + cf.amount, cf.time)
         else
             j += 1
             flows[j] = cf
         end
     end
-    resize!(flows,j)
+    return resize!(flows, j)
 end
 component_cashflows(c::CertainPayment, amounts, grid) =
     [Cashflow(amount, τ) for (τ, amount) in zip(c.times, c.amounts) if τ >= first(grid)]
@@ -113,7 +113,7 @@ The values include the payments scheduled at `grid[1]`, so they equal `Σᵢ π�
 `policy_values`. One forward pass computes them without storing cash flows or values by
 state. `numbertype` is the number type for occupancy and values.
 """
-function present_values(contract::NamedTuple, model, curve; grid, initial, numbertype::Type=Float64)
+function present_values(contract::NamedTuple, model, curve; grid, initial, numbertype::Type = Float64)
     check_contract(contract)
     check_grid(model, grid)
     start = distribution_pairs(initial)
@@ -123,17 +123,26 @@ function present_values(contract::NamedTuple, model, curve; grid, initial, numbe
     return discount_states(contract, model, curve, grid, start, state_index(model, S), numbertype)
 end
 
+# Only delayed edges need a second discount factor. State payments and
+# immediate edges share the grid-date factor even in mixed contracts.
+_grid_settlement(::Union{StatePayment, CertainPayment}, grid) = true
+_grid_settlement(c::TransitionPayment, grid) = c.settle === identity || (c.settle === ceil && eltype(grid) <: Integer)
+@inline _add_discounted(v, x, c, d, curve, origin, t) = v + d * x
+@inline function _add_discounted(v, x, c::TransitionPayment, d, curve, origin, t)
+    iszero(x) && return v
+    date = settlement(c, t)
+    return v + (date == t ? d : discount(curve, origin, date)) * x
+end
+
 function discount_states(contract, model, curve, grid, start, index, ::Type{T}) where {T}
     t₀ = first(grid)
     values = map(_ -> zero(T), contract)
     if needs_occupancy(contract)
+        on_grid = all(c -> _grid_settlement(c, grid), Base.values(contract))
         values, _ = forward(values, contract, model, grid, start, index, T) do acc, k, due, _
             d = discount(curve, t₀, grid[k])
-            map(acc, due, contract) do v,x,c
-                iszero(x) && return v
-                date = settlement(c,grid[k])
-                v + (date==grid[k] ? d : discount(curve,t₀,date))*x
-            end
+            on_grid && return map((v, x) -> v + d * x, acc, due)
+            map((v, x, c) -> _add_discounted(v, x, c, d, curve, t₀, grid[k]), acc, due, contract)
         end
     end
     return map((c, v) -> component_before(c, v, curve, t₀, T), contract, values)
