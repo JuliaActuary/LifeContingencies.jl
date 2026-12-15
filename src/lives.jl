@@ -252,7 +252,7 @@ Experimental.states(::JointLife) = ((:alive, :alive), (:alive, :dead), (:dead, :
 
 # The dead stay dead without consulting the mortality rates, so being dead is valid past
 # the end of any table.
-function Experimental.transitions(l::SingleLife, interval::Experimental.Interval, state::Symbol)
+@inline function Experimental.transitions(l::SingleLife, interval::Experimental.Interval, state::Symbol)
     if state === :dead
         certain = survival(l, interval.start, interval.start)
         return (:alive => zero(certain), :dead => certain)
