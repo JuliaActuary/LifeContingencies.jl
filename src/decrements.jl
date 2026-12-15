@@ -77,3 +77,11 @@ function transitions(m::MultipleDecrement,i::Interval,s)
     end
     (:active=>r.stay,:dead=>r.exits.death)
 end
+
+function check_grid(m::MultipleDecrement, grid)
+    check_grid(grid)
+    0 <= first(grid) <= last(grid) <= length(m.rows) && isinteger(first(grid)) &&
+        all(i -> grid[i+1] == grid[i]+1, firstindex(grid):lastindex(grid)-1) ||
+        throw(ArgumentError("expected covered annual policy dates"))
+    return nothing
+end

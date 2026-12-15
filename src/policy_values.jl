@@ -59,19 +59,6 @@ function fixed_step_values(b, p, states::NTuple{N}, t, interval, curve, d, rows,
     end
 end
 
-# The union of annual prefix ranges and integer queries is still an integer range.
-# Preserve it rather than sorting copies and invoking fractional-age mortality methods.
-yearly_grid(grid::AbstractRange) = first(grid) == 0 && step(grid) == 1 && isinteger(last(grid))
-yearly_grid(grid) = false
-function policy_grid(bgrid, pgrid, query_times, known_state)
-    if yearly_grid(bgrid) && yearly_grid(pgrid)
-        start = known_state ? first(query_times) : 0
-        return start:Int(max(last(bgrid), last(pgrid), last(query_times)))
-    end
-    grid = sort!(unique!([collect(bgrid); collect(pgrid); query_times]))
-    return known_state ? filter(t -> t >= first(query_times), grid) : grid
-end
-
 function fixed_policy_values(b, p, bdates, pdates, life, curve, times, state, phase,
                              states::NTuple{N,S}, ::Type{T}) where {N,S,T}
     N <= 8 || throw(ArgumentError("fixed policy values support at most eight states; got $N"))

@@ -49,11 +49,6 @@ function premium_net(benefit::Insurance, premiums::Annuity)
 end
 premium_net(life::Life, interest, args...) = premium_net(LifeContingency(life, interest), args...)
 
-rebase(p::DeathBenefit, basis) = Insurance(basis, p.term)
-rebase(p::Endowment, basis) = Endowment(basis, p.term)
-rebase(p::Annuity, basis) = annuity(p.kind, basis.life, basis.int, p.term;
-    certain=p.certain, start_time=p.start_time, frequency=p.frequency)
-
 scale_component(c::StatePayment, a) = StatePayment((t, s) -> a * c.f(t, s))
 scale_component(c::TransitionPayment, a) = TransitionPayment((i, s, d) -> a * c.f(i, s, d),c.settle)
 scale_component(c::CertainPayment, a) = CertainPayment(c.times, a .* c.amounts)
@@ -81,18 +76,20 @@ function certain_tails!(result, component, curve, times, include_now)
     end
 end
 
-function prepare_product(product, coefficient)
-    (; contract, grid) = unit_payments(product)
+function prepare_product(product, coefficient, life)
+    (; contract, grid) = unit_payments(product, life)
     scaled = map(c->scale_component(c,coefficient),contract)
     return (; contract=scaled, grid, due=is_due(product))
 end
 
-function outstanding_dates(product)
-    dates = timepoints(product)
-    if product isa Annuity && !isempty(dates)
-        s = schedule(product)
+outstanding_dates(product::DeathBenefit, life) = 1:benefit_years(product.term, life)
+outstanding_dates(product::Endowment, life) = 1:product.term
+function outstanding_dates(product::Annuity, life)
+    s = schedule(product, life)
+    dates = s.times
+    if !isempty(dates)
         # A zero contingent installment at established extinction is not an obligation.
-        if s.guaranteed < length(dates) && last(dates) == s.horizon && iszero(survival(product.life, s.horizon))
+        if s.guaranteed < length(dates) && last(dates) == s.horizon && iszero(survival(life, s.horizon))
             return dates[1:end-1]
         end
     end
@@ -119,10 +116,10 @@ function policy_value_column(policy, times; basis=nothing, state=nothing, phase=
     check_valuation(0, phase, basis.life, state)
     T = promote_type(value_type(basis.life, basis.int), typeof(policy.premium))
     isempty(times) && return T[]
-    benefit_product, premium_product = rebase(policy.benefit, basis), rebase(policy.premiums, basis)
-    b = prepare_product(benefit_product, benefit(benefit_product))
-    p = prepare_product(premium_product, -policy.premium * benefit(premium_product))
-    bdates, pdates = outstanding_dates(benefit_product), outstanding_dates(premium_product)
+    b = prepare_product(policy.benefit, benefit(policy.benefit), basis.life)
+    p = prepare_product(policy.premiums, -policy.premium * benefit(policy.premiums), basis.life)
+    bdates = outstanding_dates(policy.benefit, basis.life)
+    pdates = outstanding_dates(policy.premiums, basis.life)
     return fixed_policy_values(b, p, bdates, pdates, basis.life, basis.int, times,
         state, phase, Experimental.states(basis.life), T)
 end

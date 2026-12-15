@@ -104,4 +104,18 @@ end
     @test [cf.amount for cf in p.cashflows.benefit]≈[.1,.09]
     @test v.benefit≈LC.present_value(benefit)
 end
+
+@testset "Binding, schedule and horizon validation" begin
+    a=LC.SingleLife([.2,1.];issue_year=2020)
+    b=LC.SingleLife([.2,1.];issue_year=2021)
+    @test_throws ArgumentError LC.JointLife((a,b),LC.LastSurvivor(),LC.Independent())
+    @test_throws OverflowError LC.timepoints(LC.AnnuityDue(a,.03,typemax(Int);frequency=12))
+    d=E.MultipleDecrement((death=MT.table(1118),),E.EndOfPeriod(:death);issue_age=40,years=10)
+    @test_throws ArgumentError E.project(terms,d;grid=11:11,initial)
+    @test_throws ArgumentError E.policy_values(terms,d,.03;grid=[.5],terminal=0)
+    c=MT.cohort(MT.table(3534),MT.table(3612);age=65,year=2025)
+    @test_throws ArgumentError LC.SingleLife(c;issue_age=65,issue_year=2026)
+    l=LC.SingleLife(c;issue_age=65,issue_year=2025)
+    @test LC.present_value(LC.Insurance(l,0.,2))≈MT.decrement(c.ultimate,65,67)
+end
 end
