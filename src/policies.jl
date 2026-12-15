@@ -25,7 +25,7 @@ same_life(a::SingleLife, b::SingleLife) =
 same_life(a::JointLife, b::JointLife) =
     same_origin(a, b) && isequal(a.joint_assumption, b.joint_assumption) && all(same_life.(a.lives, b.lives))
 same_life(a::Life, b::Life) = false
-same_origin(a::SingleLife, b::SingleLife) = a.issue_age == b.issue_age && a.alive == b.alive
+same_origin(a::SingleLife, b::SingleLife) = a.issue_age == b.issue_age && a.issue_year == b.issue_year && a.alive == b.alive
 same_origin(a::JointLife, b::JointLife) =
     isequal(a.contingency, b.contingency) && all(same_origin.(a.lives, b.lives))
 same_origin(a::Life, b::Life) = false
