@@ -72,14 +72,31 @@ struct StatePayment{F}
 end
 
 """
-    TransitionPayment(f)
+    TransitionPayment(f; settle=identity)
 
 A payment on each one-step transition `from → to` over `interval`, of amount
-`f(interval, from, to)`, paid at `interval.stop`. Self-transitions (`from == to`) are
+`f(interval, from, to)`, paid at `settle(interval.stop)`. Self-transitions (`from == to`) are
 included, which is how accrual over a period is expressed.
 """
-struct TransitionPayment{F}
+struct TransitionPayment{F,S}
     f::F
+    settle::S
+end
+TransitionPayment(f;settle=identity) = TransitionPayment(f,settle)
+settlement(c,t) = t
+function settlement(c::TransitionPayment,t)
+    date = c.settle(t)
+    isfinite(date) && date>=t || throw(ArgumentError("invalid settlement date $date for edge ending at $t"))
+    date
+end
+# Discount only the claim to its contractual date. Continuation is always
+# discounted to the next observation. Shared with the small-state traversal.
+function edge_value(c,interval,from,to,curve,d)
+    amount = transition_amount(c,interval,from,to)
+    iszero(amount) && return amount
+    date = settlement(c,interval.stop)
+    factor = date==interval.stop ? d : discount(curve,interval.start,date)
+    amount*factor
 end
 
 """
@@ -94,6 +111,7 @@ struct CertainPayment{T,A}
     function CertainPayment(times, amounts)
         length(times) == length(amounts) ||
             throw(ArgumentError("CertainPayment needs one amount per time; got $(length(times)) times and $(length(amounts)) amounts"))
+        all(isfinite,times) && all(isfinite,amounts) || throw(ArgumentError("nonfinite certain payment"))
         return new{typeof(times),typeof(amounts)}(times, amounts)
     end
 end
@@ -102,9 +120,13 @@ const Component = Union{StatePayment,TransitionPayment,CertainPayment}
 
 # The amount each component pays in each channel. `false` is Julia's strong zero: it adds
 # and multiplies as zero without changing the other operand's type.
-state_amount(c::StatePayment, t, state) = c.f(t, state)
+function checked_payment(x)
+    isfinite(x) || throw(ArgumentError("nonfinite payment"))
+    x
+end
+state_amount(c::StatePayment, t, state) = checked_payment(c.f(t, state))
 state_amount(::Union{TransitionPayment,CertainPayment}, t, state) = false
-transition_amount(c::TransitionPayment, interval, from, to) = c.f(interval, from, to)
+transition_amount(c::TransitionPayment, interval, from, to) = checked_payment(c.f(interval, from, to))
 transition_amount(::Union{StatePayment,CertainPayment}, interval, from, to) = false
 
 function certain_value(c::CertainPayment, curve, t, ::Type{T}; include_now::Bool) where {T}
@@ -238,6 +260,7 @@ function check_distribution(pairs)
 end
 
 function check_grid(grid)
+    all(isfinite,grid) || throw(ArgumentError("grid times must be finite"))
     isempty(grid) && throw(ArgumentError("the grid is empty"))
     for k in firstindex(grid):lastindex(grid)-1
         grid[k] < grid[k+1] || throw(ArgumentError("grid times must increase strictly; got $(grid[k]) then $(grid[k+1])"))
@@ -353,7 +376,21 @@ add_transition_amounts(due, contract, pq, interval, from, to) =
     map((d, c) -> d + pq * transition_amount(c, interval, from, to), due, contract)
 
 component_cashflows(::StatePayment, amounts, grid) = [Cashflow(amounts[k], grid[k]) for k in eachindex(grid)]
-component_cashflows(::TransitionPayment, amounts, grid) = [Cashflow(amounts[k], grid[k]) for k in eachindex(grid)[2:end]]
+function component_cashflows(c::TransitionPayment, amounts, grid)
+    dates = [settlement(c,grid[k]) for k in 2:length(grid)]
+    issorted(dates) || throw(ArgumentError("settlement dates must be nondecreasing"))
+    flows = [Cashflow(amounts[k+1],dates[k]) for k in eachindex(dates)]
+    j = 0
+    for cf in flows
+        if j>0 && flows[j].time==cf.time
+            flows[j] = Cashflow(flows[j].amount+cf.amount,cf.time)
+        else
+            j += 1
+            flows[j] = cf
+        end
+    end
+    resize!(flows,j)
+end
 component_cashflows(c::CertainPayment, amounts, grid) =
     [Cashflow(amount, τ) for (τ, amount) in zip(c.times, c.amounts) if τ >= first(grid)]
 
@@ -386,7 +423,11 @@ function discount_states(contract, model, curve, grid, start, index, ::Type{T}) 
     if needs_occupancy(contract)
         values, _ = forward(values, contract, model, grid, start, index, T) do acc, k, due, _
             d = discount(curve, t₀, grid[k])
-            map((v, x) -> v + d * x, acc, due)
+            map(acc, due, contract) do v,x,c
+                iszero(x) && return v
+                date = settlement(c,grid[k])
+                v + (date==grid[k] ? d : discount(curve,t₀,date))*x
+            end
         end
     end
     return map((c, v) -> component_before(c, v, curve, t₀, T), contract, values)
@@ -399,14 +440,14 @@ Value `contract` by state at `grid[1]`, discounting on `curve` with interval fac
 `discount(curve, tₖ, tₖ₊₁)`. Returns a [`PolicyValues`](@ref) for each state in `roots`.
 
 Payment phases:
-- Transition payments for the interval ending at `t` are settled at `t`.
+- Transition rewards belong to the step in which they occur. Their settlement may be later.
 - `b(t)` is every payment scheduled at `t`: state payments for the occupied state, plus
   certain payments.
 - `V⁻(t)` is the value before `b(t)`, and `V⁺(t) = V⁻(t) - b(t)`.
 - State and transition components follow
   `V⁻ₖ(i) = bₖ(i) + v(tₖ, tₖ₊₁) Σⱼ Pₖ(i,j) (rₖ(i,j) + V⁻ₖ₊₁(j))`, with
   `V⁻ₙ(i) = bₙ(i) + terminal(i)` at the final grid date. Here `tₖ = grid[k]`,
-  `v(s,t) = discount(curve, s, t)`, and `rₖ(i,j)` is the transition payment.
+  `v(s,t) = discount(curve, s, t)`, and `rₖ(i,j)` is the transition amount valued at the end of the interval.
   State components have `rₖ = 0`; transition components have `bₖ = 0`.
 - Certain components are valued directly at every date: `Σ_{τ ≥ t} v(t,τ) aτ` before the
   payments at `t` and `Σ_{τ > t}` after. They are the same in every state.
@@ -451,8 +492,8 @@ function value_states(contract, model, curve, grid, terminal_values, roots, inde
             d = discount(curve, grid[k], grid[k+1])
             for i in frontiers[k]
                 state = index.states[i]
-                acc = expected_next(contract, model, V_next, interval, state, index, T)
-                store_values!(V_current, acc, contract, i, grid[k], state, d)
+                acc = expected_next(contract, model, V_next, interval, state, index, curve, d, T)
+                store_values!(V_current, acc, contract, i, grid[k], state)
             end
             history && (records[k] = values_at(contract, V_current, frontiers[k], index, curve, grid[k], T))
             V_current, V_next = V_next, V_current
@@ -469,14 +510,14 @@ function value_states(contract, model, curve, grid, terminal_values, roots, inde
 end
 
 # Each component's expected transition payment and next value, one step on from `state`.
-expected_next(contract, model, V, interval, state, index, ::Type{T}) where {T} =
+expected_next(contract, model, V, interval, state, index, curve, d, ::Type{T}) where {T} =
     fold_row(map(_ -> zero(T), contract), transitions(model, interval, state), state, interval, T) do acc, next_state, q
         j = position!(index, next_state)
-        map((a, c, v) -> a + q * (transition_amount(c, interval, state, next_state) + v[j]), acc, contract, V)
+        map((a, c, v) -> a + q * (edge_value(c,interval,state,next_state,curve,d) + d*v[j]), acc, contract, V)
     end
 
-function store_values!(V, acc, contract, i, t, state, d)
-    map((v, a, c) -> (v[i] = state_amount(c, t, state) + d * a; nothing), V, acc, contract)
+function store_values!(V, acc, contract, i, t, state)
+    map((v, a, c) -> (v[i] = state_amount(c, t, state) + a; nothing), V, acc, contract)
     return nothing
 end
 

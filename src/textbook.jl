@@ -42,7 +42,7 @@ The issue-date value of a unit death benefit for the year starting at policy dur
 Import `C` explicitly from LifeContingencies.
 """
 function C(lc::LifeContingency, to_time)
-    return discount(lc.int, to_time + 1) * (l(lc, to_time) - l(lc, to_time + 1))
+    return discount(lc.int, to_time + 1) * death_mass(lc.life,to_time,to_time+1)
 end
 
 # Commutation sums run through the last whole year the mortality assumption covers.

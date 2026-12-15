@@ -17,3 +17,5 @@ using MortalityTables
     include("product_values.jl")
     include("policies.jl")
 end
+
+include("joint_v4.jl")

@@ -23,7 +23,14 @@ probability_type(life) = typeof(last(only(initial_distribution(life))))
 # a valuation from issue discounts from there, whatever its term.
 value_type(life, curve) = promote_type(probability_type(life), typeof(discount(curve, 0, 0)))
 
-death_payment(life) = TransitionPayment((interval, from, to) -> active(life, from) && !active(life, to) ? 1 : 0)
+insured_death(::SingleLife, from, to) = from===:alive && to===:dead
+insured_death(l::JointLife, from, to) = active(l,from) && !active(l,to)
+death_payment(life::Life) = TransitionPayment((i,s,t)->insured_death(life,s,t) ? 1 : 0)
+function death_payment(life::Life,term)
+    TransitionPayment(;settle=ceil) do interval,from,to
+        interval.stop<=term && insured_death(life,from,to) ? 1 : 0
+    end
+end
 
 # A unit at each of `dates`, which are sorted, while the life is in force.
 in_force_payment(life, dates) = StatePayment((t, state) -> active(life, state) && insorted(t, dates) ? 1 : 0)
@@ -93,7 +100,10 @@ function benefit_years(ins::DeathBenefit)
     return years
 end
 
-unit_payments(ins::DeathBenefit) = (contract=(benefit=death_payment(ins.life),), grid=0:benefit_years(ins))
+function unit_payments(ins::DeathBenefit)
+    n = benefit_years(ins)
+    (;contract=(benefit=death_payment(ins.life,n),),grid=0:n)
+end
 
 abstract type AnnuityKind end
 struct Due <: AnnuityKind end
@@ -277,7 +287,7 @@ Endowment(lc::LifeContingency, term) = Endowment(lc.life, lc.int, term)
 
 function unit_payments(ins::Endowment)
     benefit_years(Insurance(ins.life, ins.int, ins.term)) # validate mortality coverage
-    contract = (death=death_payment(ins.life), maturity=in_force_payment(ins.life, ins.term:ins.term))
+    contract = (death=death_payment(ins.life,ins.term), maturity=in_force_payment(ins.life, ins.term:ins.term))
     return (; contract, grid=0:ins.term)
 end
 

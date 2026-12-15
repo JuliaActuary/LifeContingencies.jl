@@ -280,8 +280,8 @@ function Experimental.transitions(l::SingleLife, interval::Experimental.Interval
         return (:alive => zero(certain), :dead => certain)
     end
     state === :alive || throw(ArgumentError("a single life's state is :alive or :dead; got $state"))
-    p = survival(l, interval.start, interval.stop)
-    return (:alive => p, :dead => one(p) - p)
+    p,q = life_pair(l, interval.start, interval.stop)
+    return (:alive => p, :dead => q)
 end
 
 Experimental.transitions(l::JointLife, interval::Experimental.Interval, state::Tuple{Symbol,Symbol}) =
@@ -293,3 +293,40 @@ function joint_row(::Frasier, lives, interval, state)
     return ((first(a), first(b)) => last(a) * last(b) for a in first_row, b in second_row)
 end
 joint_row(assumption, lives, interval, state) = unsupported(assumption)
+
+function life_pair(l::SingleLife, a, b)
+    if l.mortality isa AbstractVector && b>omega(l)
+        p = survival(l,a,b)
+        return p,one(p)-p
+    end
+    mt.survival_decrement(l.mortality,l.issue_age+a,l.issue_age+b,l.fractional_assump)
+end
+mt.decrement(l::SingleLife,a,b) = a>b ? -mt.decrement(l,b,a)/survival(l,b,a) : last(life_pair(l,a,b))
+mt.decrement(l::SingleLife,b) = l.alive ? mt.decrement(l,0,b) : one(survival(l,0,0))
+
+# Death mass from the issue distribution. Keep the individual exits explicit
+# even when the corresponding survival probabilities round to one.
+function death_mass(l::SingleLife,a,b)
+    p = survival(l,a)
+    iszero(p) ? p : p*mt.decrement(l,a,b)
+end
+function death_mass(l::JointLife,a,b)
+    l.joint_assumption isa Independent || unsupported(l.joint_assumption)
+    x,y = l.lives
+    dx,dy = death_mass(x,a,b),death_mass(y,a,b)
+    if l.contingency isa FirstToDie
+        return dx*survival(y,a) + survival(x,b)*dy
+    end
+    dx*mt.decrement(y,b) + mt.decrement(x,a)*dy
+end
+function mt.decrement(l::JointLife,a,b)
+    a>b && return -mt.decrement(l,b,a)/survival(l,b,a)
+    p = survival(l,a)
+    iszero(p) && throw(DomainError(a,"impossible active contingency"))
+    death_mass(l,a,b)/p
+end
+function mt.decrement(l::JointLife,t)
+    x,y = l.lives
+    l.contingency isa FirstToDie ? mt.decrement(x,t)+survival(x,t)*mt.decrement(y,t) :
+        mt.decrement(x,t)*mt.decrement(y,t)
+end

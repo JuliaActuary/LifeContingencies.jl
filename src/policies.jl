@@ -55,7 +55,7 @@ rebase(p::Annuity, basis) = annuity(p.kind, basis.life, basis.int, p.term;
     certain=p.certain, start_time=p.start_time, frequency=p.frequency)
 
 scale_component(c::StatePayment, a) = StatePayment((t, s) -> a * c.f(t, s))
-scale_component(c::TransitionPayment, a) = TransitionPayment((i, s, d) -> a * c.f(i, s, d))
+scale_component(c::TransitionPayment, a) = TransitionPayment((i, s, d) -> a * c.f(i, s, d),c.settle)
 scale_component(c::CertainPayment, a) = CertainPayment(c.times, a .* c.amounts)
 
 # Keep certain installments outside the state recursion. A suffix sweep values them in
@@ -83,20 +83,7 @@ end
 
 function prepare_product(product, coefficient)
     (; contract, grid) = unit_payments(product)
-    scaled = map(contract) do c
-        if c isa TransitionPayment && product isa Union{DeathBenefit,Endowment}
-            # Premium dates may refine an annual death interval. Carry the value of
-            # the claim at its contractual year-end settlement back to this edge.
-            last_year = product isa DeathBenefit ? benefit_years(product) : product.term
-            return TransitionPayment() do i, from, to
-                i.stop > last_year && return zero(coefficient)
-                amount = coefficient * c.f(i, from, to)
-                iszero(amount) && return amount
-                return isinteger(i.stop) ? amount : amount * discount(product.int, i.stop, ceil(i.stop))
-            end
-        end
-        return scale_component(c, coefficient)
-    end
+    scaled = map(c->scale_component(c,coefficient),contract)
     return (; contract=scaled, grid, due=is_due(product))
 end
 

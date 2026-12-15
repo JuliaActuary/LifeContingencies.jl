@@ -24,7 +24,7 @@ function fixed_row(life, interval, from, states::NTuple{N}, ::Type{T}) where {N,
 end
 
 state_total(contract, t, state) = sum(map(c -> Experimental.state_amount(c, t, state), values(contract)))
-edge_total(contract, interval, from, to) = sum(map(c -> Experimental.transition_amount(c, interval, from, to), values(contract)))
+edge_total(contract, interval, from, to, curve,d) = sum(map(c -> Experimental.edge_value(c,interval,from,to,curve,d), values(contract)))
 
 function active_mass(mass::NTuple{N,T}, life, states) where {N,T}
     total = sum(i -> active(life, states[i]) ? mass[i] : zero(T), 1:N)
@@ -39,7 +39,7 @@ fixed_step_rows(life, interval, states::NTuple{N}, mask, zero_mass, ::Type{T}) w
 advance_mass(mass::NTuple{N}, rows) where {N} =
     ntuple(j -> sum(i -> mass[i] * rows[i][j], 1:N), Val(N))
 
-function fixed_step_values(b, p, states::NTuple{N}, t, interval, d, rows, next_values,
+function fixed_step_values(b, p, states::NTuple{N}, t, interval, curve, d, rows, next_values,
                            mask, ::Type{T}) where {N,T}
     return ntuple(Val(N)) do i
         has_state(mask, i) || return zero(T)
@@ -50,10 +50,10 @@ function fixed_step_values(b, p, states::NTuple{N}, t, interval, d, rows, next_v
             for j in 1:N
                 q = rows[i][j]
                 iszero(q) && continue
-                payment = edge_total(b.contract, interval, s, states[j]) + edge_total(p.contract, interval, s, states[j])
-                continuation += q * (payment + next_values[j])
+                payment = edge_total(b.contract, interval, s, states[j],curve,d) + edge_total(p.contract, interval, s, states[j],curve,d)
+                continuation += q * (payment + d*next_values[j])
             end
-            v += d * continuation
+            v += continuation
         end
         return convert(T, v)
     end
@@ -131,7 +131,7 @@ function fixed_policy_values(b, p, bdates, pdates, life, curve, times, state, ph
         interval = k < stop ? Experimental.Interval(t, grid[k+1]) : nothing
         d = k < stop && !iszero(masks[k]) ? discount(curve, t, grid[k+1]) : one(T)
         step_rows = k < stop ? rows[k] : empty_rows
-        before = fixed_step_values(b, p, states, t, interval, d, step_rows, next_values, masks[k], T)
+        before = fixed_step_values(b, p, states, t, interval, curve, d, step_rows, next_values, masks[k], T)
         while cursor >= 1 && query_times[cursor] == t
             output = queries[cursor]
             value = zero(T)

@@ -121,6 +121,7 @@ struct ReserveCountedMortality <: AbstractVector{Float64}
     rates::Vector{Float64}
     reads::Base.RefValue{Int}
 end
+Base.copy(q::ReserveCountedMortality) = ReserveCountedMortality(copy(q.rates), q.reads)
 Base.size(q::ReserveCountedMortality) = size(q.rates)
 Base.IndexStyle(::Type{ReserveCountedMortality}) = IndexLinear()
 Base.getindex(q::ReserveCountedMortality, i::Int) = (q.reads[] += 1; q.rates[i])

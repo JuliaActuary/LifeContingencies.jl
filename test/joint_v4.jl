@@ -1,0 +1,107 @@
+module JointV4
+using Test
+import LifeContingencies as LC, LifeContingencies.Experimental as E, MortalityTables as MT, FinanceCore as FC
+
+struct Curve
+    reset::Int
+end
+FC.discount(c::Curve,t) = exp(-.02*(t-c.reset)-.003*(t-c.reset)^2)
+FC.discount(c::Curve,a,b) = FC.discount(c,b)/FC.discount(c,a)
+const claim = E.TransitionPayment((i,s,d)->s===:active && d===:dead ? 100000. : 0.)
+const due = E.StatePayment((t,s)->t<10 && s===:active ? -100. : 0.)
+const initial = [:active=>1.]
+const terms = (;claim,due)
+const ordered = E.EndOfPeriod(:lapse)
+const assumed = (lapse=E.AssumeAbsolute(),)
+function compare(m,contract,curve,grid;start=initial)
+    p = E.project(contract,m;grid,initial=start,history=true)
+    v = E.present_values(contract,m,curve;grid,initial=start)
+    b = E.policy_values(contract,m,curve;grid,terminal=0,history=true)
+    for k in keys(contract)
+        @test sum(cf.amount*FC.discount(curve,first(grid),cf.time) for cf in p.cashflows[k])≈v[k]
+        @test sum(mass*b.before[s][k] for (s,mass) in start)≈v[k]
+    end
+    @test all(d->sum(values(d))≈1,p.history)
+    p,v,b
+end
+@testset "Paired release policy" begin
+    t=MT.table(1118)
+    w=MT.table(1701)
+    m=E.MultipleDecrement((death=t,lapse=w),ordered;issue_age=40,years=10,assume=assumed)
+    p,v,b=compare(m,terms,.03,0:10)
+    @test v.claim≈615.6944550237265
+    @test p.final[:active]≈.3855110407984348
+    @test b.history[6][:active].before.claim≈767.1532537219721
+    @test m.rows[6].exits.death==.00142
+    # Independent answers computed from XML. Reset only the curve, never the policy.
+    for (reset,death,premium) in [(0,697.1116044979027,-393.4601523539046),
+                                 (5,763.480286179485,-414.9912312504263)]
+        c=Curve(reset)
+        _,tail,suffix=compare(m,terms,c,5:10)
+        @test tail.claim≈death
+        @test tail.due≈premium
+        terminal=(claim=s->suffix.after[s].claim,due=s->suffix.after[s].due)
+        cut=E.policy_values(terms,m,c;grid=0:5,terminal)
+        _,whole,_=compare(m,terms,c,0:10)
+        @test cut.before[:active].claim≈whole.claim
+        @test cut.before[:active].due≈whole.due
+    end
+    compare(m,terms,Curve(0),0:10;start=[:active=>.8,:dead=>.2])
+    for grid in (0:.5:1,0:2:10,10:11)
+        @test_throws ArgumentError E.project(terms,m;grid,initial)
+    end
+    @test_throws ArgumentError E.MultipleDecrement((death=t,lapse=w),ordered;issue_age=40,years=1)
+    @test_throws ArgumentError LC.SingleLife(w;issue_age=40)
+    @test_throws DomainError LC.SingleLife(MT.table(4);issue_age=99,years=1)
+    life=LC.SingleLife(t;issue_age=40,years=10)
+    @test life.info==MT.tableinfo(t)
+    t.select[40][40]=0.
+    @test life.mortality[40]==m.rows[1].exits.death==.00050
+    @test LC.SingleLife(MT.table(352);issue_age=70,allow_open_band=true).mortality[70]==.01137
+    v=[.1,.2]; l=LC.SingleLife(v); v[1]=0.
+    @test MT.survival(l,1)==.9
+    @test_throws ArgumentError LC.SingleLife(Union{Missing,Vector{Float64}}[missing,[.2]];issue_age=1)
+    for q in (1f-8,1e-20)
+        x=LC.SingleLife([q])
+        basis=LC.LifeContingency(x,zero(q))
+        @test MT.decrement(x,0,1)==q
+        @test LC.C(basis,0)==q
+        @test LC.present_value(LC.Insurance(basis,1))==q
+    end
+end
+
+@testset "Row laws on production methods" begin
+    q=(death=1//10,lapse=1//5)
+    a,b=E.stage(q,:death),E.stage(q,:lapse)
+    c=E.stage((death=1//20,lapse=0//1),:death)
+    unit=E.Row(1//1,(death=0//1,lapse=0//1))
+    @test E.compose(unit,a)==E.compose(a,unit)==a
+    @test E.compose(E.compose(a,b),c)==E.compose(a,E.compose(b,c))
+    @test E.compose(a,b).exits==(death=1//10,lapse=9//50)
+    @test E.compose(b,a).exits==(death=2//25,lapse=1//5)
+    @test_throws MethodError E.compose(a,E.Row(1//1,(death=0//1,)))
+    @test_throws DomainError E.combine((death=1.,lapse=.2),E.ConstantForces())
+    @test E.combine((death=1e-20,lapse=0.),E.ConstantForces()).exits.death≈1e-20
+    death=MT.MortalityTable(MT.UltimateMortality([.1,.1];start_age=40))
+    lapse=MT.DecrementTable([.2,.2];event=:lapse,basis=MT.ProbabilityBasis.Absolute)
+    m=E.MultipleDecrement((;death,lapse),ordered;issue_age=40,years=2)
+    surrender=E.TransitionPayment((i,s,t)->s==:active && t==:lapsed ? 50. : 0.)
+    premium=E.StatePayment((t,s)->s==:active && t<2 ? -100. : 0.)
+    certain=E.CertainPayment([.5,1.,2.],[2.,3.,4.])
+    _,v,_=compare(m,(;claim,surrender,premium,certain),0.,0:2)
+    @test v.claim≈17200
+    @test v.surrender≈15.48
+    @test v.premium≈-172
+    @test v.certain≈9
+    single=LC.SingleLife(death;issue_age=40)
+    oneexit=E.MultipleDecrement((;death),E.EndOfPeriod(:death);issue_age=40,years=2)
+    @test E.present_values((;claim),oneexit,.03;grid=0:2,initial).claim≈
+        100000*LC.present_value(LC.Insurance(single,.03,2))
+    benefit=LC.Insurance(single,Curve(0),2)
+    contract=LC.unit_payments(benefit).contract
+    p,v,b=compare(single,contract,Curve(0),0:1/12:2;start=[:alive=>1.])
+    @test [cf.time for cf in p.cashflows.benefit]==[1,2]
+    @test [cf.amount for cf in p.cashflows.benefit]≈[.1,.09]
+    @test v.benefit≈LC.present_value(benefit)
+end
+end

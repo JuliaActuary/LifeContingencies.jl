@@ -94,6 +94,8 @@ julia> decrement(lc, 1, 3)
 0.44000000000000006
 ```
 """
+mt.decrement(lc::LifeContingency, t) = mt.decrement(lc.life,t)
+mt.decrement(lc::LifeContingency, a,b) = mt.decrement(lc.life,a,b)
 mt.survival(lc::LifeContingency, to_time) = survival(lc.life, to_time)
 mt.survival(lc::LifeContingency, from_time, to_time) = survival(lc.life, from_time, to_time)
 
