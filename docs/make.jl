@@ -24,12 +24,13 @@ makedocs(;
         ],
         "Multi-state models" => [
             "Building multi-state models" => "multi-state-models.md",
+            "Annual competing decrements" => "competing.md",
             "LTC worked example" => "ltc.md",
         ],
         "Reference and upgrading" => [
             "Stable API" => "api.md",
             "Experimental API" => "experimental-api.md",
-            "Migrating to 3.0" => "migration.md",
+            "Migrating to 4.0" => "migration.md",
         ],
     ],
     repo=Remotes.GitHub("JuliaActuary", "LifeContingencies.jl"),

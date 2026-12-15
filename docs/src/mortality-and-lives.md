@@ -10,16 +10,17 @@ It does not select a new mortality-table row at the valuation date.
 using LifeContingencies, MortalityTables
 
 vbt = MortalityTables.table("2001 VBT Residual Standard Select and Ultimate - Male Nonsmoker, ANB")
-selected = SingleLife(vbt.select[30])
+selected = SingleLife(vbt; issue_age=30)
 same_selection = SingleLife(vbt.select; issue_age=30)
-ultimate = SingleLife(vbt.ultimate; issue_age=60)
+ultimate = SingleLife(vbt; issue_age=60, select=false)
 @assert selected.mortality == same_selection.mortality
 (select_issue_age = selected.issue_age, ultimate_issue_age = ultimate.issue_age,
  select_ten_year_survival = survival(selected, 10))
 ```
 
-Pass a rate vector, a select table's vector of rows, or a supported parametric law. Passing
-the entire `MortalityTable` is ambiguous; choose its select or ultimate data first. Rate-vector
+Use a mortality table with the actual issue age, a rate vector, exact-age rows or a parametric law.
+A life owns the selected rates. Pass `issue_year` for cohorts and `allow_open_band=true`
+to extend a documented open band. Use `years` to limit table binding. Rate-vector
 indices are attained ages, and issue age defaults to the first index. A plain Julia vector
 starts at index 1, so `SingleLife([0.01, 0.02])` describes a life aged 1 at issue. Use
 `UltimateMortality(rates; start_age=x)` to index the rates from age `x`.
@@ -46,7 +47,7 @@ Fractional times use `UniformDeaths()` by default. Alternatives are `ConstantFor
  for a in (UniformDeaths(), ConstantForce(), Balducci())]
 ```
 
-MortalityTables 3 derives conditional fractional survival consistently with the underlying
+MortalityTables 4 derives conditional fractional survival consistently with the underlying
 survival function. On supported intervals these probabilities compose:
 
 ```@example mortality

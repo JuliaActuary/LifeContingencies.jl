@@ -11,7 +11,7 @@ supports custom multi-state models, including recovery and duration-dependent be
 
 ## Install and try it
 
-Requires **Julia 1.10+** and **MortalityTables 3**. In Julia's package mode:
+Requires **Julia 1.10+** and **MortalityTables 4**. In Julia's package mode:
 
 ```text
 pkg> add LifeContingencies MortalityTables

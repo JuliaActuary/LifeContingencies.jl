@@ -1,4 +1,15 @@
-# Migrating to 3.0
+# Migrating to 4.0
+
+## Version 4
+
+- Use Julia 1.10 or newer and MortalityTables 4. Pass `SingleLife(MortalityTables.table(1118); issue_age=40)` to bind a checked table. Vectors are copied. Rebind after editing. Use the original issue year for cohorts and retain it during revaluation.
+- A grouped table such as 352 takes the actual issue age. A missing row fails at construction. A lapse table cannot supply single-life mortality.
+- `Experimental.MultipleDecrement` supports annual death and optional lapse. Name the insured transition explicitly. The example in the annual competing decrements guide shows how to price and revalue it.
+- Annual claims retain their settlement dates on finer observation grids. The direct decrement preserves tiny death payments. Conditional death-benefit values require a policy anniversary. The priced premium stays fixed under revaluation.
+
+See [Annual competing decrements](competing.md).
+
+## Migrating from 2.x to 3.0
 
 3.0 preserves the public textbook constructor names and rebuilds their probability and
 valuation calculations over a shared finite-state engine. Where results change, 3.0 is
