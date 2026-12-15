@@ -6,7 +6,7 @@ on:
     tags: ['*']
 # Remove the paired checkout and path overrides once MT 4 is in General.
 env:
-  MT_REV: d0670c0a3579f92a90a072fb5c1662b0b57c4331
+  MT_REV: c43976c24b99152bed1f1cfeb7d9f196a4fc8111
 jobs:
   test:
     name: Julia ${{ matrix.version }} - ${{ matrix.os }} - ${{ matrix.arch }}
