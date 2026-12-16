@@ -1,4 +1,4 @@
-using Documenter, LifeContingencies
+using Documenter, DocumenterCodeBlocks, LifeContingencies
 
 DocMeta.setdocmeta!(LifeContingencies, :DocTestSetup, :(using LifeContingencies, MortalityTables); recursive=true)
 
@@ -32,6 +32,7 @@ makedocs(;
             "Migrating to 3.0" => "migration.md",
         ],
     ],
+    plugins=[CodeBlocks()],
     repo=Remotes.GitHub("JuliaActuary", "LifeContingencies.jl"),
     sitename="LifeContingencies.jl",
     authors="Alec Loudenback <alecloudenback@gmail.com> and contributors"
