@@ -130,6 +130,51 @@ end
     @test_throws ArgumentError LC.SingleLife(c; issue_age = 65, issue_year = 2026)
     l = LC.SingleLife(c; issue_age = 65, issue_year = 2025)
     @test LC.present_value(LC.Insurance(l, 0.0, 2)) ≈ MT.decrement(c.ultimate, 65, 67)
+    @test_throws ArgumentError LC.MortalityBasis(c; issue_age = 65)
+    basis = LC.MortalityBasis(c; issue_age = 66, issue_year = 2026)
+    @test LC.SingleLife(basis).issue_year == 2026
+    @test LC.SingleLife(basis; issue_year = 2026).mortality === basis.mortality
+    @test_throws ArgumentError LC.SingleLife(basis; issue_year = 2025)
+    @test_throws ArgumentError LC.SingleLife(basis; issue_year = nothing)
+end
+@testset "Reusable mortality basis" begin
+    t = MT.table(1118)
+    basis = LC.MortalityBasis(t; issue_age = 40, issue_year = 2025, years = 4)
+    life = @inferred LC.SingleLife(basis)
+    @test life.issue_age == 40
+    @test life.issue_year == 2025
+    @test LC.SingleLife(basis; issue_year = nothing).issue_year === nothing
+    @test LC.SingleLife(basis; issue_year = Int32(2025)).issue_year === 2025
+    other = LC.SingleLife(basis; issue_year = 2026, alive = false, fractional_assump = MT.ConstantForce())
+    @test other.issue_year == 2026
+    @test !other.alive && other.fractional_assump isa MT.ConstantForce
+    @test life.mortality === other.mortality === basis.mortality
+    @test life.info == MT.tableinfo(t)
+    @test_throws ArgumentError LC.SingleLife(basis; issue_year = 2025.0)
+
+    fresh = LC.SingleLife(t; issue_age = 40, issue_year = 2025, years = 4)
+    @test life.mortality == fresh.mortality
+    @test firstindex(life.mortality) == 40 && lastindex(life.mortality) == 43
+    @test collect(life.mortality) == t.select[40][40:43]
+    ultimate = LC.MortalityBasis(t; issue_age = 40, years = 4, select = false)
+    @test collect(LC.SingleLife(ultimate).mortality) == t.ultimate[40:43]
+    @test LC.SingleLife(ultimate).issue_year === nothing
+
+    benefit = LC.Insurance(life, 0.03, 4)
+    policy = LC.PricedPolicy(benefit, LC.AnnuityDue(LC.SingleLife(basis), 0.03, 4))
+    value = LC.policy_value(policy, 1)
+    t.select[40][40] = 0.5
+    @test LC.SingleLife(basis).mortality[40] == 0.0005
+    @test LC.present_value(benefit) == LC.present_value(LC.Insurance(fresh, 0.03, 4))
+    @test LC.policy_value(policy, 1; basis = LC.LifeContingency(LC.SingleLife(basis), 0.03)) == value
+
+    @test_throws DomainError LC.MortalityBasis(MT.table(4); issue_age = 99, years = 1)
+    incomplete = MT.MortalityTable(MT.UltimateMortality(Union{Missing, Float64}[missing, 1.0]))
+    @test_throws DomainError LC.MortalityBasis(incomplete; issue_age = 0, years = 1)
+    grouped = MT.table(352)
+    @test_throws ArgumentError LC.MortalityBasis(grouped; issue_age = 70)
+    band = LC.MortalityBasis(grouped; issue_age = 70, allow_open_band = true)
+    @test LC.SingleLife(band).mortality[70] == 0.01137
 end
 @testset "Exact binding and grid-date pricing" begin
     t = MT.table(1118)

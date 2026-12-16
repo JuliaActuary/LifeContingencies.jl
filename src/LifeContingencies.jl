@@ -13,7 +13,7 @@ include("lives.jl")
 export LifeContingency,
     Insurance, Endowment, PricedPolicy, policy_value, AnnuityDue, AnnuityImmediate,
     APV,
-    SingleLife, Independent, Frasier, JointLife,
+    MortalityBasis, SingleLife, Independent, Frasier, JointLife,
     LastSurvivor, FirstToDie,
     survival,
     reserve_premium_net,

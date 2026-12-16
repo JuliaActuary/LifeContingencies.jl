@@ -1,5 +1,26 @@
 # Benchmark baseline
 
+## Sharing mortality across a portfolio
+
+Run `include("benchmark/portfolio.jl")` with BenchmarkTools, LifeContingencies 4
+and MortalityTables 4 available. The script constructs 10,000 twenty-year
+term contracts using table 1118, 61 issue ages and five issue years. It times
+the full construction of each portfolio, including building the dictionary
+of bases. It then checks that the two portfolios have identical issue years
+and present values for every policy.
+
+Local medians on Julia 1.13.4 are shown below. Retained bytes refer to the
+returned contracts measured together with `Base.summarysize`, so each shared
+vector counts once.
+
+| Construction | Time | Allocations | Bytes allocated | Bytes retained |
+|---|---:|---:|---:|---:|
+| Bind the table for each policy | 3.333 ms | 60,005 | 7,767,760 | 3,680,432 |
+| Share one basis per issue age | 0.170 ms | 403 | 1,800,416 | 1,692,632 |
+
+Issue age suffices as a key for this fixed table, selection and horizon.
+Include the issue year when rates depend on calendar time.
+
 ## Whole-life insurance with a constant yield curve
 
 With FinanceModels on the Julia load path, `benchmark/baseline.jl` measures

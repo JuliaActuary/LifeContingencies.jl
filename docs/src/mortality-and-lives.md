@@ -19,11 +19,49 @@ ultimate = SingleLife(vbt; issue_age=60, select=false)
 ```
 
 Use a mortality table with the actual issue age, a rate vector, exact-age rows or a parametric law.
-A life owns the selected rates. Pass `issue_year` for cohorts and `allow_open_band=true`
+`SingleLife(table; issue_age)` copies the selected rates once. Pass `issue_year` for cohorts and `allow_open_band=true`
 to extend a documented open band. Use `years` to limit table binding. Rate-vector
 indices are attained ages, and issue age defaults to the first index. A plain Julia vector
 starts at index 1, so `SingleLife([0.01, 0.02])` describes a life aged 1 at issue. Use
 `UltimateMortality(rates; start_age=x)` to index the rates from age `x`.
+
+## [Reusing mortality rates](@id shared-mortality)
+
+Products built from one life already share its rates. When several lives use the
+same annual rates, build a `MortalityBasis` once. Each life can have its own
+starting status and fractional-age assumption.
+
+```@example mortality
+basis = MortalityBasis(vbt; issue_age=40)
+first_life = SingleLife(basis; issue_year=2024)
+second_life = SingleLife(basis; issue_year=2025, fractional_assump=ConstantForce())
+@assert first_life.mortality === second_life.mortality
+@assert survival(first_life, 10) ≈ survival(second_life, 10)
+(first_life.issue_year, second_life.issue_year)
+```
+
+The basis owns a checked copy of the selected rates. Editing the original table
+leaves existing lives unchanged. Treat `life.mortality` as read-only because
+mutating it affects every life sharing those rates. Build a new basis when the
+assumption changes.
+
+Here every policy uses the same table, select rule and 20-year horizon. Its
+rates depend only on issue age, so that is the only key the dictionary needs.
+
+```@example mortality
+policies = [(age=40, year=2024), (age=55, year=2024), (age=40, year=2025)]
+bases = Dict(age => MortalityBasis(vbt; issue_age=age, years=20)
+             for age in unique(p.age for p in policies))
+contracts = [Insurance(SingleLife(bases[p.age]; issue_year=p.year), 0.04, 20)
+             for p in policies]
+@assert contracts[1].life.mortality === contracts[3].life.mortality
+present_value.(contracts)
+```
+
+Include any other choices that affect the rates in your key. In particular,
+a cohort follows a specific sequence of calendar years. Supply the matching
+`issue_year` when building its basis. The life inherits that year and rejects
+a conflicting one.
 
 ## Durations, ages and fractional survival
 

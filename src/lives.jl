@@ -5,13 +5,16 @@ abstract type Life end
 """
     SingleLife(table; issue_age, issue_year=nothing, years=nothing, select=true,
                allow_open_band=false, alive=true, fractional_assump=UniformDeaths())
+    SingleLife(basis::MortalityBasis; issue_year=basis.issue_year, alive=true,
+               fractional_assump=UniformDeaths())
     SingleLife(mortality; issue_age, alive=true, fractional_assump=UniformDeaths())
     SingleLife(; mortality, issue_age, alive=true, fractional_assump=UniformDeaths())
 
 A `Life` object containing the necessary assumptions for contingent maths related to a single life. Use with a `LifeContingency` to do many actuarial present value calculations.
 
 `mortality` is one of:
-- a mortality table with an explicit issue age. Pass the original issue year for a cohort. The life owns its selected rates.
+- a mortality table with an explicit issue age. Pass the original issue year for a cohort. This validates and stores a mortality path for the life.
+- a [`MortalityBasis`](@ref). The life shares its selected rates. The issue year defaults to the year used to construct the basis and must match for cohort or calendar-year mortality.
 - a vector of rates indexed by attained age, such as `table.ultimate` or `table.select[30]`. `issue_age` defaults to the vector's first age.
 - a select table's vector of rate vectors, such as `table.select`. `issue_age` picks the row, and defaults to the first issue age.
 - a parametric model from MortalityTables, such as `MortalityTables.Gompertz(a=0.0002, b=0.13)`. `issue_age` is required.
