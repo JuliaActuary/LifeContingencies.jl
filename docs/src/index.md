@@ -8,6 +8,8 @@ curve and a payment schedule.
 LifeContingencies **4.0** requires Julia **1.10+**, MortalityTables **4** and FinanceCore **3**.
 For changes from earlier versions, see [Migrating to 4.0](migration.md).
 
+[Design and internals](design.md) follows a death claim from a mortality assumption to a cash flow and a reserve. It explains why the model, payment rule and settlement date are separate.
+
 ## [Features](@id Features)
 
 - Single and joint lives, with select tables, ultimate tables or parametric mortality.

@@ -27,6 +27,7 @@ makedocs(;
             "Annual competing decrements" => "competing.md",
             "LTC worked example" => "ltc.md",
         ],
+        "Design and internals" => "design.md",
         "Reference and upgrading" => [
             "Stable API" => "api.md",
             "Experimental API" => "experimental-api.md",
@@ -40,5 +41,6 @@ makedocs(;
 
 deploydocs(;
     repo="github.com/JuliaActuary/LifeContingencies.jl",
-    devbranch="master"
+    devbranch="master",
+    push_preview=true
 )

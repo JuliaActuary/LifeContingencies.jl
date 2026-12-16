@@ -6,7 +6,7 @@ on:
     tags: ['*']
 # Remove the paired checkout and path overrides once MT 4 is in General.
 env:
-  MT_REV: 3e5805185b14eba6b697a0021769384563828e1c
+  MT_REV: e8d7c695bc9d01cd4e62bab870c41b6546707c58
 jobs:
   test:
     name: Julia ${{ matrix.version }} - ${{ matrix.os }} - ${{ matrix.arch }}
@@ -63,6 +63,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pull-requests: read
       statuses: write
     steps:
       - uses: actions/checkout@v4
