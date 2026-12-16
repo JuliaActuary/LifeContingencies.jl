@@ -50,6 +50,10 @@ function MultipleDecrement(
     info = map(MT.tableinfo, inputs)
     bases = unique(filter(!isnothing, map(i -> i.age_basis, values(info))))
     length(bases) <= 1 || throw(ArgumentError("incompatible age bases"))
+    # A death cohort fixes the calendar year for the starting age.
+    if isnothing(issue_year) && info.death.time_basis == MT.TimeBasis.Cohort
+        issue_year = info.death.base_year + issue_age - info.death.anchor_age
+    end
     rates = map(keys(inputs)) do k
         t, i = inputs[k], info[k]
         t isa Union{MT.MortalityTable, MT.DecrementTable} && i.event == k ||

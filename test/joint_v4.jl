@@ -130,7 +130,11 @@ end
     @test_throws ArgumentError LC.SingleLife(c; issue_age = 65, issue_year = 2026)
     l = LC.SingleLife(c; issue_age = 65, issue_year = 2025)
     @test LC.present_value(LC.Insurance(l, 0.0, 2)) ≈ MT.decrement(c.ultimate, 65, 67)
-    @test_throws ArgumentError LC.MortalityBasis(c; issue_age = 65)
+    @test LC.MortalityBasis(c; issue_age = 65).issue_year == 2025
+    @test LC.SingleLife(c; issue_age = 66).issue_year == 2026
+    @test LC.SingleLife(c; issue_age = 66).mortality == LC.SingleLife(c; issue_age = 66, issue_year = 2026).mortality
+    d = E.MultipleDecrement((death = c,), E.EndOfPeriod(:death); issue_age = 66, years = 5)
+    @test d.choices.issue_year == 2026
     basis = LC.MortalityBasis(c; issue_age = 66, issue_year = 2026)
     @test LC.SingleLife(basis).issue_year == 2026
     @test LC.SingleLife(basis; issue_year = 2026).mortality === basis.mortality

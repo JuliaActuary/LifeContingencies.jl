@@ -19,7 +19,7 @@ ultimate = SingleLife(vbt; issue_age=60, select=false)
 ```
 
 Use a mortality table with the actual issue age, a rate vector, exact-age rows or a parametric law.
-`SingleLife(table; issue_age)` copies the selected rates once. Pass `issue_year` for cohorts and `allow_open_band=true`
+`SingleLife(table; issue_age)` copies the selected rates once. Pass `allow_open_band=true`
 to extend a documented open band. Use `years` to limit table binding. Rate-vector
 indices are attained ages, and issue age defaults to the first index. A plain Julia vector
 starts at index 1, so `SingleLife([0.01, 0.02])` describes a life aged 1 at issue. Use
@@ -66,8 +66,8 @@ present_value.(contracts)
 ```
 
 Include any other choices that affect the rates in your key. In particular,
-a cohort follows a specific sequence of calendar years. Supply the matching
-`issue_year` when building its basis. The life inherits that year and rejects
+a cohort follows a specific sequence of calendar years. Its basis takes the issue
+year from the cohort and the starting age. The life inherits that year and rejects
 a conflicting one.
 
 ## Durations, ages and fractional survival
