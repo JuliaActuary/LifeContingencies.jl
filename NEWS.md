@@ -1,6 +1,6 @@
 # LifeContingencies v4.0.0
 
-- `MortalityBasis(table; issue_age, ...)` checks and copies a selection once. Use `SingleLife(basis)` to share those rates across lives. Treat the shared vector as read-only. A cohort basis retains its original issue year.
+- `MortalityBasis(table; issue_age, ...)` checks and copies a selection once. Use `SingleLife(basis)` to share the rates and table information across lives. Access the selection through `life.basis`. Treat the shared vector as read-only. A cohort basis retains its original issue year.
 - Use Julia 1.10 or newer and MortalityTables 4. Pass `SingleLife(MortalityTables.table(1118); issue_age=40)` to bind a checked table. Vectors are copied. Rebind after editing. Use the original issue year for cohorts and retain it during revaluation.
 - A grouped table such as 352 takes the actual issue age. A missing row fails at construction. A lapse table cannot supply single-life mortality.
 - `Experimental.MultipleDecrement` supports annual death and optional lapse. Name the insured transition explicitly. The example in the annual competing decrements guide shows how to price and revalue it.

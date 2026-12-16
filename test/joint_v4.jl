@@ -148,11 +148,21 @@ end
     other = LC.SingleLife(basis; issue_year = 2026, alive = false, fractional_assump = MT.ConstantForce())
     @test other.issue_year == 2026
     @test !other.alive && other.fractional_assump isa MT.ConstantForce
+    @test life.basis === other.basis === basis
+    @test life.info === basis.info
+    @test all(k -> hasproperty(life, k), (:mortality, :info, :issue_age, :issue_year, :basis))
+    @test all(k -> isconst(typeof(basis), k), fieldnames(typeof(basis)))
+    @test (@inferred LC.survival(life, 2)) == MT.survival(basis.mortality, 40, 42)
     @test life.mortality === other.mortality === basis.mortality
     @test life.info == MT.tableinfo(t)
     @test_throws ArgumentError LC.SingleLife(basis; issue_year = 2025.0)
 
     fresh = LC.SingleLife(t; issue_age = 40, issue_year = 2025, years = 4)
+    @test fresh.basis isa LC.MortalityBasis && fresh.basis !== basis
+    @test fresh.mortality !== basis.mortality
+    @test LC.SingleLife(fresh.basis).issue_year == 2025
+    # A checked life holds a reference to its selection, even in an array of contracts.
+    @test sizeof(life) < sizeof(basis.info)
     @test life.mortality == fresh.mortality
     @test firstindex(life.mortality) == 40 && lastindex(life.mortality) == 43
     @test collect(life.mortality) == t.select[40][40:43]
@@ -162,6 +172,7 @@ end
 
     benefit = LC.Insurance(life, 0.03, 4)
     policy = LC.PricedPolicy(benefit, LC.AnnuityDue(LC.SingleLife(basis), 0.03, 4))
+    @test policy.benefit.life.basis === policy.premiums.life.basis === basis
     value = LC.policy_value(policy, 1)
     t.select[40][40] = 0.5
     @test LC.SingleLife(basis).mortality[40] == 0.0005
@@ -171,10 +182,20 @@ end
     @test_throws DomainError LC.MortalityBasis(MT.table(4); issue_age = 99, years = 1)
     incomplete = MT.MortalityTable(MT.UltimateMortality(Union{Missing, Float64}[missing, 1.0]))
     @test_throws DomainError LC.MortalityBasis(incomplete; issue_age = 0, years = 1)
+    complete_row = LC.SingleLife(incomplete; issue_age = 1)
+    @test eltype(complete_row.mortality) == Float64
+    @test complete_row.basis.mortality[1] == 1.0
     grouped = MT.table(352)
     @test_throws ArgumentError LC.MortalityBasis(grouped; issue_age = 70)
     band = LC.MortalityBasis(grouped; issue_age = 70, allow_open_band = true)
     @test LC.SingleLife(band).mortality[70] == 0.01137
+
+    for input in (t.select[40], MT.Gompertz(a=0.0002, b=0.13))
+        direct = LC.SingleLife(input; issue_age=40)
+        @test direct.basis === nothing && direct.info === nothing
+        @test direct.issue_age == 40 && direct.mortality == input
+        @test LC.survival(direct, 2) == MT.survival(input, 40, 42)
+    end
 end
 @testset "Exact binding and grid-date pricing" begin
     t = MT.table(1118)

@@ -32,6 +32,8 @@ function run_portfolio(n=10_000)
     println("Julia ", VERSION, " | ", n, " policies | SOA 1118 | 20-year term")
     direct = report("Bind per policy", bind_each, table, policies)
     shared = report("Share by age", share_by_age, table, policies)
+    bases = Dict(c.life.issue_age => c.life.basis for c in shared)
+    @assert all(c -> c.life.basis === bases[c.life.issue_age], shared)
     @assert all(zip(direct, shared)) do (a, b)
         a.life.issue_year == b.life.issue_year && present_value(a) == present_value(b)
     end

@@ -1,6 +1,6 @@
 # 'actuarial objects' that combine multiple forms of decrements (lapse, interest, death, etc)
 abstract type Life end
-
+include("binding.jl")
 
 """
     SingleLife(table; issue_age, issue_year=nothing, years=nothing, select=true,
@@ -14,7 +14,7 @@ A `Life` object containing the necessary assumptions for contingent maths relate
 
 `mortality` is one of:
 - a mortality table with an explicit issue age. Pass the original issue year for a cohort. This validates and stores a mortality path for the life.
-- a [`MortalityBasis`](@ref). The life shares its selected rates. The issue year defaults to the year used to construct the basis and must match for cohort or calendar-year mortality.
+- a [`MortalityBasis`](@ref). The life shares the basis, including its selected rates and table information. The issue year defaults to the year used to construct the basis and must match for cohort or calendar-year mortality.
 - a vector of rates indexed by attained age, such as `table.ultimate` or `table.select[30]`. `issue_age` defaults to the vector's first age.
 - a select table's vector of rate vectors, such as `table.select`. `issue_age` picks the row, and defaults to the first issue age.
 - a parametric model from MortalityTables, such as `MortalityTables.Gompertz(a=0.0002, b=0.13)`. `issue_age` is required.
@@ -23,6 +23,10 @@ Keyword arguments:
 - `issue_age` is the assumed issue age for the `SingleLife` and is the basis of many contingency calculations.
 - `alive` (default `true`) is the life's status at issue. A life that is not alive has `survival(life, t) == 0` for every `t`; `survival(life, from, to)` is still the mortality assumption's survival for a life alive at `from`. Useful for joint lives with different statuses.
 - `fractional_assump`. Default value is `UniformDeaths()`. This is a `DeathDistribution` from the `MortalityTables.jl` package and is the assumption to use for non-integer ages/times.
+
+For table inputs, `life.basis` is the shared selection. The properties
+`life.mortality`, `life.info` and `life.issue_age` read from it. For a raw vector or
+parametric law, `life.basis` and `life.info` are `nothing`.
 
 # Examples
 
@@ -42,15 +46,66 @@ julia> survival(SingleLife(MortalityTables.Gompertz(a=0.0002, b=0.13), issue_age
 0.4750123629834455
 ```
 """
-struct SingleLife{M,D,I} <: Life
-    mortality::M
-    issue_age::Int
+struct SingleLife{M,D,B} <: Life
+    basis::B
     alive::Bool
     fractional_assump::D
-    info::I
     issue_year::Union{Nothing,Int}
+
+    function SingleLife(
+            basis::Union{MortalityBasis{M}, DirectMortality{M}};
+            issue_year = basis isa MortalityBasis ? basis.issue_year : nothing,
+            alive = true, fractional_assump = mt.UniformDeaths()
+        ) where {M}
+        year = _issue_year(basis, issue_year)
+        return new{M, typeof(fractional_assump), typeof(basis)}(basis, alive, fractional_assump, year)
+    end
 end
-include("binding.jl")
+
+@inline function Base.getproperty(l::SingleLife, name::Symbol)
+    basis = getfield(l, :basis)
+    name === :mortality && return basis.mortality
+    name === :issue_age && return basis.issue_age
+    name === :info && return basis isa MortalityBasis ? basis.info : nothing
+    name === :basis && return basis isa MortalityBasis ? basis : nothing
+    return getfield(l, name)
+end
+Base.propertynames(::SingleLife, private::Bool = false) =
+    (:basis, :mortality, :issue_age, :alive, :fractional_assump, :info, :issue_year)
+
+SingleLife(m, age, alive, dist) = SingleLife(m; issue_age = age, alive, fractional_assump = dist)
+
+SingleLife(; mortality, kwargs...) = SingleLife(mortality; kwargs...)
+
+function SingleLife(v::AbstractVector; issue_age = firstindex(v), issue_year = nothing, alive = true, fractional_assump = mt.UniformDeaths())
+    issue_age isa Integer && checkbounds(Bool, v, issue_age) ||
+        throw(ArgumentError("issue_age $issue_age is outside $(axes(v, 1))"))
+    if !(eltype(v) <: Real)
+        any(x -> x isa AbstractVector, v) && begin
+            all(x -> ismissing(x) || x isa AbstractVector, v) || throw(ArgumentError("mixed nesting"))
+            ismissing(v[issue_age]) && throw(ArgumentError("missing row at $issue_age"))
+            return SingleLife(v[issue_age]; issue_age, issue_year, alive, fractional_assump)
+        end
+        all(ismissing, v) && throw(ArgumentError("all rates are missing"))
+    end
+    return SingleLife(DirectMortality(copy(v), Int(issue_age)); alive, fractional_assump, issue_year)
+end
+function SingleLife(mortality::mt.ParametricMortality; issue_age, issue_year = nothing, alive = true, fractional_assump = mt.UniformDeaths())
+    issue_age isa Integer && issue_age >= 0 || throw(ArgumentError("invalid issue_age $issue_age"))
+    return SingleLife(DirectMortality(mortality, Int(issue_age)); alive, fractional_assump, issue_year)
+end
+
+function SingleLife(
+        t::mt.MortalityTable; issue_age = nothing, issue_year = nothing, years = nothing,
+        select = true, allow_open_band = false, alive = true, fractional_assump = mt.UniformDeaths()
+    )
+    basis = MortalityBasis(t; issue_age, issue_year, years, select, allow_open_band)
+    return _bound_life(basis, alive, fractional_assump)
+end
+# Specialize the keyword call on the concrete rate vector selected by the table.
+_bound_life(basis, alive, fractional_assump) = SingleLife(basis; alive, fractional_assump)
+SingleLife(t::mt.ActuarialTable; kwargs...) =
+    throw(ArgumentError("expected annual mortality, got $(mt.tableinfo(t).event). See Experimental.MultipleDecrement."))
 
 """
     JointAssumption()

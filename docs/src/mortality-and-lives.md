@@ -35,13 +35,20 @@ starting status and fractional-age assumption.
 basis = MortalityBasis(vbt; issue_age=40)
 first_life = SingleLife(basis; issue_year=2024)
 second_life = SingleLife(basis; issue_year=2025, fractional_assump=ConstantForce())
-@assert first_life.mortality === second_life.mortality
+@assert first_life.basis === second_life.basis === basis
+@assert first_life.info === basis.info
 @assert survival(first_life, 10) ≈ survival(second_life, 10)
 (first_life.issue_year, second_life.issue_year)
 ```
 
-The basis owns a checked copy of the selected rates. Editing the original table
-leaves existing lives unchanged. Treat `life.mortality` as read-only because
+The basis owns a checked copy of the selected rates and keeps the table information
+once for all lives that share it. `life.basis` gives you that same object.
+`life.issue_age`, `life.mortality` and `life.info` read directly from it.
+The life keeps its own issue year, starting status and fractional-age assumption.
+For a vector or parametric law, `life.basis` and `life.info` are `nothing`.
+
+Editing the original table leaves existing lives unchanged. The fields of a
+basis are fixed. Treat `life.mortality` as read-only because
 mutating it affects every life sharing those rates. Build a new basis when the
 assumption changes.
 
