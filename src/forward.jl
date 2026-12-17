@@ -10,8 +10,8 @@ is validated as it is used. `numbertype` is the number type for occupancy and am
 example `BigFloat` or a dual-number type.
 """
 function project(contract::NamedTuple, model; grid, initial, history::Bool = false, numbertype::Type = Float64)
-    check_contract(contract)
     check_grid(model, grid)
+    check_contract(contract, grid)
     start = distribution_pairs(initial)
     check_distribution(start)
     S = mapreduce(typeof ∘ first, typejoin, start)
@@ -83,9 +83,8 @@ add_transition_amounts(due, contract, pq, interval, from, to) =
 
 component_cashflows(::StatePayment, amounts, grid) = [Cashflow(amounts[k], grid[k]) for k in eachindex(grid)]
 function component_cashflows(c::TransitionPayment, amounts, grid)
-    dates = [settlement(c, grid[k]) for k in 2:length(grid)]
-    issorted(dates) || throw(ArgumentError("settlement dates must be nondecreasing"))
-    flows = [Cashflow(amounts[k + 1], dates[k]) for k in eachindex(dates)]
+    flows = [Cashflow(amounts[k], settlement(c, grid[k])) for k in 2:length(grid)]
+    issorted(flows; by = cf -> cf.time) || sort!(flows; by = cf -> cf.time)
     j = 0
     for cf in flows
         if j > 0 && flows[j].time == cf.time
@@ -114,8 +113,8 @@ The values include the payments scheduled at `grid[1]`, so they equal `Σᵢ π�
 state. `numbertype` is the number type for occupancy and values.
 """
 function present_values(contract::NamedTuple, model, curve; grid, initial, numbertype::Type = Float64)
-    check_contract(contract)
     check_grid(model, grid)
+    check_contract(contract, grid)
     start = distribution_pairs(initial)
     check_distribution(start)
     S = mapreduce(typeof ∘ first, typejoin, start)
@@ -133,5 +132,5 @@ function discount_states(contract, model, curve, grid, start, index, ::Type{T}) 
             map((v, x, c) -> v + discounted(c, x, curve, t₀, t, d), acc, due, contract)
         end
     end
-    return map((c, v) -> component_before(c, v, curve, t₀, T), contract, values)
+    return map((c, v) -> component_value(c, v, curve, t₀, T, true), contract, values)
 end

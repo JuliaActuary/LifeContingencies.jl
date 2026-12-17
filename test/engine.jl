@@ -229,6 +229,28 @@ const care = (
         truncated = policy_values(two, Stay(), 0.0; grid=0:2, terminal=(a=s -> 10.0, b=s -> 0.0), roots=[:here])
         @test truncated.before[:here] == (a=13.0, b=3.0)
         @test truncated.after[:here] == (a=12.0, b=2.0)
+
+        # V⁺ is calculated from what follows, so a value far smaller than today's payment survives
+        lopsided = (a=StatePayment((t, s) -> t == 0 ? 1.0 : 1e-20),)
+        @test policy_values(lopsided, Stay(), 0.0; grid=0:1, terminal=0, roots=[:here]).after[:here].a == 1e-20
+    end
+
+    @testset "settlement dates" begin
+        # the first step's claim settles after the second step's
+        curve = QuadraticCurve()
+        swapped = (claim=TransitionPayment((interval, from, to) -> 1.0; settle=t -> t == 1 ? 3 : 2),)
+        flows = project(swapped, Stay(); grid=0:2, initial=[:here => 1.0]).cashflows.claim
+        @test [(cf.time, cf.amount) for cf in flows] == [(2, 1.0), (3, 1.0)]
+        expected = discount(curve, 0, 2) + discount(curve, 0, 3)
+        @test present_values(swapped, Stay(), curve; grid=0:2, initial=[:here => 1.0]).claim ≈ expected
+        @test policy_values(swapped, Stay(), curve; grid=0:2, terminal=0, roots=[:here]).before[:here].claim ≈ expected
+
+        # a date before the event is an error in all three functions, also when the amounts cancel
+        early = (claim=TransitionPayment((interval, from, to) -> to === :alive ? 1.0 : -1.0; settle=t -> t - 1),)
+        m = TwoState([0.5])
+        @test_throws ArgumentError project(early, m; grid=0:1, initial=[:alive => 1.0])
+        @test_throws ArgumentError present_values(early, m, 0.0; grid=0:1, initial=[:alive => 1.0])
+        @test_throws ArgumentError policy_values(early, m, 0.0; grid=0:1, terminal=0)
     end
 
     @testset "validation" begin
@@ -267,6 +289,7 @@ const care = (
         @test_throws ArgumentError policy_values(contract, m, 0.0; grid=0:3, terminal=(;))
         @test_throws ArgumentError policy_values(contract, m, 0.0; grid=0:3, terminal=(annuity=s -> 0.0, guaranteed=s -> 0.0))
         @test_throws ArgumentError policy_values(contract, m, 0.0; grid=0:3, terminal=(annuity=s -> 0.0, other=s -> 0.0))
+        @test_throws ArgumentError policy_values(contract, m, 0.0; grid=0:3, terminal=(annuity=nothing,))
         @test policy_values(contract, m, 0.0; grid=0:3, terminal=(annuity=s -> 0.0,)).before[:alive].guaranteed == 1.0
 
         # certain payments need no occupancy, so an invalid model is never consulted

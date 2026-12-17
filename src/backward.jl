@@ -27,8 +27,8 @@ justified only by maturity, termination, or a deliberate truncation.
 roots at every grid time.
 """
 function policy_values(contract::NamedTuple, model, curve; grid, terminal, roots = nothing, history::Bool = false, numbertype::Type = Float64)
-    check_contract(contract)
     check_grid(model, grid)
+    check_contract(contract, grid)
     terminal_values = terminal_functions(contract, terminal)
     roots = collect(resolve_roots(model, roots))
     isempty(roots) && throw(ArgumentError("`roots` is empty"))
@@ -38,52 +38,52 @@ function policy_values(contract::NamedTuple, model, curve; grid, terminal, roots
 end
 
 function value_states(contract, model, curve, grid, terminal_values, roots, index, ::Type{T}, history) where {T}
-    root_positions = unique!([position!(index, state) for state in roots])
-    n = length(grid)
-    frontiers = needs_occupancy(contract) ? reachable_frontiers(model, grid, index, root_positions, T) :
-        Frontiers(root_positions, fill(1:length(root_positions), n))
-    V_next = map(_ -> zeros(T, length(index.states)), contract)
-    V_current = map(_ -> zeros(T, length(index.states)), contract)
-    records = history ? Vector{Any}(undef, n) : nothing
-    t = grid[n]
-    for i in frontiers[n]
-        state = index.states[i]
-        map((c, v, f) -> (v[i] = state_amount(c, t, state) + terminal_value(f, state); nothing), contract, V_next, terminal_values)
+    frontiers = reachable_frontiers(contract, model, grid, index, unique!([position!(index, state) for state in roots]), T)
+    records = Vector{Any}(undef, history ? length(grid) : 1)
+    backward(records, contract, model, curve, grid, terminal_values, frontiers, index, T) do records, k, after, before
+        k <= length(records) && (records[k] = values_at(contract, after, before, frontiers[k], index, curve, grid[k], T))
+        return records
     end
-    history && (records[n] = values_at(contract, V_next, frontiers[n], index, curve, t, T))
-    if needs_occupancy(contract)
-        for k in (n - 1):-1:1
-            interval = Interval(grid[k], grid[k + 1])
-            d = discount(curve, grid[k], grid[k + 1])
-            for i in frontiers[k]
-                state = index.states[i]
-                acc = expected_next(contract, model, V_next, interval, state, index, curve, d, T)
-                store_values!(V_current, acc, contract, i, grid[k], state)
+    start = first(records)
+    return PolicyValues(Dict(state => v.before for (state, v) in start), Dict(state => v.after for (state, v) in start),
+        history ? [r for r in records] : nothing)
+end
+
+# The backward recursion behind `policy_values`, the mirror of `forward`. From the last grid time
+# to the first it calls `step(acc, k, after, before)`, with every component's value by state
+# position after and before the payments at `grid[k]`. Only the entries for `frontiers[k]` belong
+# to that time: the others are left over, so that a step costs time in the states it values.
+function backward(step, acc, contract, model, curve, grid, terminal_values, frontiers, index, ::Type{T}) where {T}
+    nothing_left = map(_ -> zero(T), contract)
+    after, now, next = ntuple(_ -> fill(nothing_left, length(index.states)), 3)
+    for k in length(grid):-1:1
+        t, stop = grid[k], grid[min(k + 1, length(grid))]
+        stepping = k < length(grid) && needs_occupancy(contract)
+        d = stepping ? discount(curve, t, stop) : one(T)
+        for i in frontiers[k]
+            state = index.states[i]
+            rest = if stepping
+                expected_next(contract, model, next, Interval(t, stop), state, index, curve, d, T)
+            elseif k == length(grid)
+                map(f -> f(state), terminal_values)
+            else
+                nothing_left
             end
-            history && (records[k] = values_at(contract, V_current, frontiers[k], index, curve, grid[k], T))
-            V_current, V_next = V_next, V_current
+            after[i] = rest
+            now[i] = map((v, c) -> v + state_amount(c, t, state), rest, contract)
         end
-    elseif history
-        for k in 1:(n - 1)
-            records[k] = values_at(contract, V_next, frontiers[k], index, curve, grid[k], T)
-        end
+        acc = step(acc, k, after, now)
+        now, next = next, now
     end
-    at_start = values_at(contract, V_next, root_positions, index, curve, first(grid), T)
-    before = Dict(state => v.before for (state, v) in at_start)
-    after = Dict(state => v.after for (state, v) in at_start)
-    return PolicyValues(before, after, isnothing(records) ? nothing : [r for r in records])
+    return acc
 end
 
 # Each component's expected transition payment and next value, one step on from `state`.
-expected_next(contract, model, V, interval, state, index, curve, d, ::Type{T}) where {T} =
-    fold_row(map(_ -> zero(T), contract), transitions(model, interval, state), state, interval, T) do acc, next_state, q
-    j = position!(index, next_state)
-    map((a, c, v) -> a + q * (edge_value(c, interval, state, next_state, curve, d) + d * v[j]), acc, contract, V)
-end
-
-function store_values!(V, acc, contract, i, t, state)
-    map((v, a, c) -> (v[i] = state_amount(c, t, state) + a; nothing), V, acc, contract)
-    return nothing
+function expected_next(contract, model, values, interval, state, index, curve, d, ::Type{T}) where {T}
+    return fold_row(map(_ -> zero(T), contract), transitions(model, interval, state), state, interval, T) do acc, next_state, q
+        next = values[position!(index, next_state)]
+        map((a, c, v) -> a + q * (edge_value(c, interval, state, next_state, curve, d) + d * v), acc, contract, next)
+    end
 end
 
 const CONTRACT_SHAPE = "a contract is a NamedTuple of StatePayment, TransitionPayment and CertainPayment components; the empty contract is (;)"
@@ -101,7 +101,7 @@ resolve_roots(model, roots) = roots
 function terminal_functions(contract, terminal::Number)
     iszero(terminal) ||
         throw(ArgumentError("`terminal` must be 0 or a NamedTuple of functions of the state, one for each state or transition component"))
-    return map(c -> c isa CertainPayment ? nothing : zero_terminal, contract)
+    return map(_ -> zero_terminal, contract)
 end
 
 function terminal_functions(contract, terminal::NamedTuple)
@@ -111,9 +111,10 @@ function terminal_functions(contract, terminal::NamedTuple)
             throw(ArgumentError("`terminal` names `$name`, a CertainPayment; certain payments are valued directly and take no terminal value"))
     end
     functions = map(keys(contract), values(contract)) do name, c
-        c isa CertainPayment && return nothing
-        haskey(terminal, name) || throw(ArgumentError("`terminal` has no value for component `$name`"))
-        return terminal[name]
+        c isa CertainPayment && return zero_terminal
+        f = get(terminal, name, nothing)
+        isnothing(f) && throw(ArgumentError("`terminal` has no value for component `$name`"))
+        return f
     end
     return NamedTuple{keys(contract)}(functions)
 end
@@ -122,8 +123,6 @@ terminal_functions(contract, terminal) =
     throw(ArgumentError("`terminal` must be 0 or a NamedTuple of functions of the state; got $(typeof(terminal))"))
 
 zero_terminal(state) = false
-terminal_value(::Nothing, state) = false
-terminal_value(f, state) = f(state)
 
 # The positions reachable at each grid time, stored back to back: those at grid time `k` are
 # `positions[ranges[k]]`.
@@ -134,9 +133,10 @@ end
 
 Base.getindex(f::Frontiers, k) = view(f.positions, f.ranges[k])
 
-function reachable_frontiers(model, grid, index, roots, ::Type{T}) where {T}
+function reachable_frontiers(contract, model, grid, index, roots, ::Type{T}) where {T}
     positions = copy(roots)
-    ranges = [1:length(roots)]
+    ranges = [1:length(positions)]
+    needs_occupancy(contract) || return Frontiers(positions, fill(only(ranges), length(grid)))
     marked = Int[]
     for k in 1:(length(grid) - 1)
         interval = Interval(grid[k], grid[k + 1])
@@ -158,19 +158,17 @@ function reachable_frontiers(model, grid, index, roots, ::Type{T}) where {T}
     return Frontiers(positions, ranges)
 end
 
-function values_at(contract, V, positions, index, curve, t, ::Type{T}) where {T}
+function values_at(contract, after, before, positions, index, curve, t, ::Type{T}) where {T}
     return Dict(
         map(positions) do i
-            state = index.states[i]
-            before = map((c, v) -> component_before(c, v[i], curve, t, T), contract, V)
-            after = map((c, b) -> component_after(c, b, t, state, curve, T), contract, before)
-            state => (before = before, after = after)
+            index.states[i] => (
+                before = map((c, v) -> component_value(c, v, curve, t, T, true), contract, before[i]),
+                after = map((c, v) -> component_value(c, v, curve, t, T, false), contract, after[i]),
+            )
         end
     )
 end
 
-component_before(::Union{StatePayment, TransitionPayment}, v, curve, t, T) = v
-component_before(c::CertainPayment, v, curve, t, T) = certain_value(c, curve, t, T; include_now = true)
-component_after(c::StatePayment, before, t, state, curve, T) = before - c.f(t, state)
-component_after(::TransitionPayment, before, t, state, curve, T) = before
-component_after(c::CertainPayment, before, t, state, curve, T) = certain_value(c, curve, t, T; include_now = false)
+# Certain payments are valued directly; the recursion gives the others.
+component_value(::Union{StatePayment, TransitionPayment}, v, curve, t, T, include_now) = v
+component_value(c::CertainPayment, v, curve, t, T, include_now) = certain_value(c, curve, t, T; include_now)

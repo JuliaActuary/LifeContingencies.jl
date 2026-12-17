@@ -179,7 +179,7 @@ positions(::NTuple{N}) where {N} = Base.OneTo(N)
 mass(o::Occupancy, i) = o.mass[i]
 mass(o::Tuple, i) = o[i]
 add(o::Occupancy, i, p) = (add!(o, i, p); o)
-add(o::Tuple, i, p) = Base.setindex(o, o[i] + p, i)
+add(o::Tuple, i, p) = Base.setindex(o, oftype(o[i], o[i] + p), i)
 cleared(o::Occupancy) = (clear!(o); o)
 cleared(o::Tuple) = map(zero, o)
 
@@ -211,10 +211,12 @@ function check_grid(grid)
     return nothing
 end
 
-function check_contract(contract::NamedTuple)
+function check_contract(contract::NamedTuple, grid)
     for (name, c) in pairs(contract)
         c isa Component ||
             throw(ArgumentError("contract component `$name` is a $(typeof(c)); use StatePayment, TransitionPayment or CertainPayment"))
+        # a settlement rule must hold at every date, whatever the amounts
+        on_grid(c, first(grid)) || foreach(t -> settlement(c, t), Iterators.drop(grid, 1))
     end
     return nothing
 end
