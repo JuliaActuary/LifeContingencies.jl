@@ -108,6 +108,8 @@ function policy_value_column(policy, times; basis=nothing, state=nothing, phase=
     for t in times
         t isa Integer || throw(ArgumentError("policy values require integer anniversaries; got $t"))
         check_valuation(t, phase, basis.life, state)
+        check_observation(policy.benefit, basis.life, t, state, phase)
+        check_observation(policy.premiums, basis.life, t, state, phase)
     end
     check_valuation(0, phase, basis.life, state)
     T = promote_type(value_type(basis.life, basis.int), typeof(policy.premium))
@@ -138,6 +140,10 @@ termination raises `DomainError`. Expenses are not modeled by these unit product
 Remaining guarantees do not make impossible active-state conditioning valid: pass a known
 `state` (for example, `:dead`) to value those obligations after extinction. Joint horizons
 retain both lives' mortality support even if one life was dead at issue.
+
+A life observed alive needs rates from that date to the last payment that depends on
+survival, or a rate of 1 in between. Otherwise its value is unknown and the call raises a
+`DomainError`, for a collection also if this holds for only one of the times.
 """
 policy_value(p::PricedPolicy, t::Integer; kwargs...) =
     only(policy_value_column(p, (t,); kwargs...))
@@ -164,7 +170,8 @@ Death benefits through the valuation anniversary have settled. `phase=:before` i
 the premium due then (terminal reserve); `phase=:after` settles it (initial reserve).
 Default conditioning is on the contingency remaining active; `state` supplies a known
 single or joint status. Impossible conditioning before contractual termination raises
-`DomainError`; once all obligations have settled, the reserve is zero.
+`DomainError`, and so does a life observed alive after the only rate of 1. Once all
+obligations have settled, the reserve is zero.
 """
 reserve_premium_net(lc::LifeContingency, times; state=nothing, phase=:before) =
     policy_value(PricedPolicy(Insurance(lc), AnnuityDue(lc)), times; state, phase)

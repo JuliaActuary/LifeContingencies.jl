@@ -295,6 +295,7 @@ function remaining(c::CertainPayment, time, now)
 end
 
 function conditional_product_value(ins, time, state, phase)
+    check_observation(ins, ins.life, time, state, phase)
     ins isa Union{DeathBenefit,Endowment} && !isinteger(time) &&
         throw(ArgumentError("conditional death-benefit values require an integer anniversary; an alive/dead state does not describe incurred-but-unpaid claims"))
     (; contract, grid) = unit_payments(ins)

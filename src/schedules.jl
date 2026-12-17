@@ -23,6 +23,28 @@ function schedule(ins::Annuity, life = ins.life)
     return (; times = dates[1:max(guaranteed, contingent_end)], guaranteed, continues, horizon)
 end
 
+# The last date on which a payment can depend on survival, or `nothing` for a contract for life.
+last_contingent_date(ins::Insurance) = ins.term
+function last_contingent_date(ins::Annuity)
+    isnothing(ins.term) && return nothing
+    ins.term <= ins.certain && return -Inf   # every installment is guaranteed
+    return ins.start_time + (ins.term * ins.frequency - 1 + first_period(ins.kind)) / ins.frequency
+end
+
+# An observation replaces the projection from issue, so a rate of one before `time` no longer
+# shows that the contingency ends within the mortality assumption. A contract for life runs to
+# the end of the assumption.
+function check_observation(ins, life, time, state, phase)
+    (isnothing(state) || !active(life, state)) && return nothing
+    horizon = omega(life)
+    stop = last_contingent_date(ins)
+    runs_on = isnothing(stop) ? time < horizon :
+        stop > horizon && (stop > time || (stop == time && is_due(ins) && phase === :before))
+    runs_on && !extinct(life, horizon, time, state) && throw(DomainError(time,
+        "with state $(repr(state)) at time $time, the contract continues past the end of the mortality assumption at duration $horizon (attained age(s) $(support_ages(life, horizon))); supply rates that cover the contract or have a rate of 1 from time $time on, or give the contract a shorter term"))
+    return nothing
+end
+
 # The union of annual prefix ranges and integer queries is still an integer range.
 # Preserve it rather than sorting copies and invoking fractional-age mortality methods.
 yearly_grid(grid::AbstractRange) = first(grid) == 0 && step(grid) == 1 && isinteger(last(grid))

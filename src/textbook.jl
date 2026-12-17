@@ -178,8 +178,11 @@ phases, which apply before/after every state payment. In both phases, valuation 
 within `1e-9 / frequency` years of a scheduled payment are snapped to its date (or within
 four floating-point ulps, if larger), capped below half a payment period. Death insurance
 and endowments use annual frequency. This also covers date drift from repeated additions
-in projection loops. Pass `state` for a known current status;
-otherwise the value retains the issue distribution. Dividing by the survivorship
+in projection loops. Pass `state` for a known current status. A life observed alive needs
+rates from `time` to the last payment that depends on survival, or a rate of 1 in between;
+otherwise the value is unknown and the call raises a `DomainError`.
+
+Without `state`, the value retains the issue distribution. Dividing by the survivorship
 gives one only when every remaining payment depends on being in force at `time`, as for a
 life annuity outside its guarantee period, or a death benefit valued at the end of a policy
 year:
