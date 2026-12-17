@@ -23,8 +23,7 @@ probability_type(life) = typeof(last(only(initial_distribution(life))))
 # a valuation from issue discounts from there, whatever its term.
 value_type(life, curve) = promote_type(probability_type(life), typeof(discount(curve, 0, 0)))
 
-insured_death(::SingleLife, from, to) = from===:alive && to===:dead
-insured_death(l::JointLife, from, to) = active(l,from) && !active(l,to)
+insured_death(l::Life, from, to) = active(l, from) && !active(l, to)
 death_payment(life::Life) = TransitionPayment((i,s,t)->insured_death(life,s,t) ? 1 : 0)
 function death_payment(life::Life,term)
     TransitionPayment(;settle=ceil) do interval,from,to

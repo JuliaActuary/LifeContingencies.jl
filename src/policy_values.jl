@@ -10,8 +10,6 @@ function mass_mask(mass::NTuple{N}) where {N}
     return mask
 end
 
-starting_state(life::SingleLife) = life.alive ? :alive : :dead
-starting_state(life::JointLife) = map(starting_state, life.lives)
 state_mass(i, ::Val{N}, ::Type{T}) where {N,T} = ntuple(j -> j == i ? one(T) : zero(T), Val(N))
 
 function fixed_row(life, interval, from, states::NTuple{N}, ::Type{T}) where {N,T}

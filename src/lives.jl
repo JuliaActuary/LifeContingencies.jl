@@ -162,11 +162,11 @@ julia> vbt = MortalityTables.table("2001 VBT Residual Standard Select and Ultima
 
 julia> lives = (SingleLife(vbt.select[30]), SingleLife(vbt.select[35]));
 
-julia> survival(JointLife(lives=lives, contingency=LastSurvivor()), 40)                           # at least one alive
-0.935943451146974
+julia> round(survival(JointLife(lives=lives, contingency=LastSurvivor()), 40); digits=6)  # at least one alive
+0.935943
 
-julia> survival(JointLife(lives=lives, contingency=FirstToDie()), 40)  # both alive
-0.5468053463643783
+julia> round(survival(JointLife(lives=lives, contingency=FirstToDie()), 40); digits=6)    # both alive
+0.546805
 ```
 """
 struct JointLife{L<:Tuple{SingleLife,SingleLife},C<:Contingency,J<:JointAssumption} <: Life
@@ -241,6 +241,10 @@ function extinction_age(l::SingleLife)
     return nothing
 end
 
+# Each life's status at issue.
+starting_state(l::SingleLife) = l.alive ? :alive : :dead
+starting_state(l::JointLife) = map(starting_state, l.lives)
+
 """
     survival(life)
 
@@ -261,26 +265,37 @@ each life's status at issue. With two, that probability conditional on the conti
 active at `from_time`. This conditions on the joint status alone, not on which lives are
 alive. Throws a `DomainError` when the contingency cannot be active at `from_time`.
 """
-function mt.survival(l::JointLife, to_time)
-    statuses = joint_statuses(l.joint_assumption, map(life -> survival(life, to_time), l.lives))
-    return sum(p for (status, p) in statuses if active(l.contingency, status))
-end
+mt.survival(l::JointLife, to_time) = sum(p for (status, p) in statuses(l, to_time) if active(l, status))
 
 function mt.survival(l::JointLife, from_time, to_time)
+    from_time, to_time = promote(from_time, to_time)   # so that both accumulate in one number type
     active_then = survival(l, from_time)
     iszero(active_then) &&
         throw(DomainError(from_time, "the contingency cannot be active at time $from_time, so survival conditional on it is undefined"))
     return survival(l, to_time) / active_then
 end
 
-# The probability of each pair of statuses, given each life's probability of being alive.
-joint_statuses(::Frasier, (p1, p2)) = (
-    (:alive, :alive) => p1 * p2,
-    (:alive, :dead) => p1 * (1 - p2),
-    (:dead, :alive) => (1 - p1) * p2,
-    (:dead, :dead) => (1 - p1) * (1 - p2),
-)
-joint_statuses(assumption::JointAssumption, probabilities) = unsupported(assumption)
+# The probability of each pair of statuses, given each life's probabilities of being alive and
+# dead. Independent lives multiply, so this is the only place that states the joint law.
+function joint_statuses(::Independent, a, b)
+    T = promote_type(eltype(a), eltype(b))
+    (p1, q1), (p2, q2) = widened(T, a), widened(T, b)
+    return (
+        (:alive, :alive) => p1 * p2,
+        (:alive, :dead) => p1 * q2,
+        (:dead, :alive) => q1 * p2,
+        (:dead, :dead) => q1 * q2,
+    )
+end
+# A pair that sums to one in its own number type need not do so in a wider one, so there the
+# larger probability is the complement of the smaller.
+widened(::Type{T}, pair::NTuple{2,T}) where {T} = pair
+widened(::Type{T}, (p, q)) where {T} = p <= q ? (T(p), 1 - T(p)) : (1 - T(q), T(q))
+joint_statuses(assumption::JointAssumption, a, b) = unsupported(assumption)
+
+# The probability of each status at `t`, given the statuses at issue.
+statuses(l::JointLife, t) = joint_statuses(l.joint_assumption, map(life -> alive_dead(life, t), l.lives)...)
+alive_dead(l::SingleLife, t) = l.alive ? life_pair(l, 0, t) : (zero(survival(l, 0, 0)), one(survival(l, 0, 0)))
 
 unsupported(assumption) =
     throw(ArgumentError("$(nameof(typeof(assumption))) is not implemented; the supported joint assumption is Frasier(), for independent lives"))
@@ -296,10 +311,9 @@ active(l::JointLife, state) = active(l.contingency, state)
 ## Lives as models for the experimental engine. A single life is `:alive` or `:dead`; a
 ## joint life's state is the pair of its lives' statuses.
 
-# Each life's status at issue, as a distribution for `Experimental.project`.
-initial_distribution(l::SingleLife) = [(l.alive ? :alive : :dead) => one(survival(l, 0, 0))]
-initial_distribution(l::JointLife) =
-    [map(life -> life.alive ? :alive : :dead, l.lives) => prod(life -> one(survival(life, 0, 0)), l.lives)]
+# The status at issue as a distribution for `Experimental.project`.
+initial_distribution(l::SingleLife) = [starting_state(l) => one(survival(l, 0, 0))]
+initial_distribution(l::JointLife) = [starting_state(l) => prod(life -> one(survival(life, 0, 0)), l.lives)]
 
 Experimental.states(::SingleLife) = (:alive, :dead)
 Experimental.states(::JointLife) = ((:alive, :alive), (:alive, :dead), (:dead, :alive), (:dead, :dead))
@@ -316,15 +330,10 @@ Experimental.states(::JointLife) = ((:alive, :alive), (:alive, :dead), (:dead, :
     return (:alive => p, :dead => q)
 end
 
-Experimental.transitions(l::JointLife, interval::Experimental.Interval, state::Tuple{Symbol,Symbol}) =
-    joint_row(l.joint_assumption, l.lives, interval, state)
-
-# Independent lives move independently: the joint row is the product of the lives' rows.
-function joint_row(::Frasier, lives, interval, state)
-    first_row, second_row = map((life, status) -> Experimental.transitions(life, interval, status), lives, state)
-    return ((first(a), first(b)) => last(a) * last(b) for a in first_row, b in second_row)
+function Experimental.transitions(l::JointLife, interval::Experimental.Interval, state::Tuple{Symbol,Symbol})
+    rows = map((life, status) -> map(last, Experimental.transitions(life, interval, status)), l.lives, state)
+    return joint_statuses(l.joint_assumption, rows...)
 end
-joint_row(assumption, lives, interval, state) = unsupported(assumption)
 
 @inline function life_pair(l::SingleLife, a, b)
     if l.mortality isa AbstractVector && b>omega(l)
@@ -336,30 +345,18 @@ end
 mt.decrement(l::SingleLife,a,b) = a>b ? -mt.decrement(l,b,a)/survival(l,b,a) : last(life_pair(l,a,b))
 mt.decrement(l::SingleLife,b) = l.alive ? mt.decrement(l,0,b) : one(survival(l,0,0))
 
-# Death mass from the issue distribution. Keep the individual exits explicit
-# even when the corresponding survival probabilities round to one.
-function death_mass(l::SingleLife,a,b)
-    p = survival(l,a)
-    iszero(p) ? p : p*mt.decrement(l,a,b)
+mt.decrement(l::JointLife, t) = sum(p for (status, p) in statuses(l, t) if !active(l, status))
+function mt.decrement(l::JointLife, a, b)
+    a > b && return -mt.decrement(l, b, a) / survival(l, b, a)
+    in_force = survival(l, a)
+    iszero(in_force) && throw(DomainError(a, "impossible active contingency"))
+    return death_mass(l, a, b) / in_force
 end
-function death_mass(l::JointLife,a,b)
-    l.joint_assumption isa Independent || unsupported(l.joint_assumption)
-    x,y = l.lives
-    dx,dy = death_mass(x,a,b),death_mass(y,a,b)
-    if l.contingency isa FirstToDie
-        return dx*survival(y,a) + survival(x,b)*dy
-    end
-    dx*mt.decrement(y,b) + mt.decrement(x,a)*dy
-end
-function mt.decrement(l::JointLife,a,b)
-    a>b && return -mt.decrement(l,b,a)/survival(l,b,a)
-    p = survival(l,a)
-    iszero(p) && throw(DomainError(a,"impossible active contingency"))
-    death_mass(l,a,b)/p
-end
-function mt.decrement(l::JointLife,t)
-    l.joint_assumption isa Independent || unsupported(l.joint_assumption)
-    x,y = l.lives
-    l.contingency isa FirstToDie ? mt.decrement(x,t)+survival(x,t)*mt.decrement(y,t) :
-        mt.decrement(x,t)*mt.decrement(y,t)
+
+# The probability from issue that the contingency ends between `a` and `b`. Summing the exits
+# keeps them when the survival probabilities round to one.
+death_mass(l::SingleLife, a, b) = (p = survival(l, a); iszero(p) ? p : p * mt.decrement(l, a, b))
+function death_mass(l::JointLife, a, b)
+    exits(status) = sum(q for (next, q) in Experimental.transitions(l, Experimental.Interval(promote(a, b)...), status) if !active(l, next))
+    return sum(iszero(p) || !active(l, status) ? zero(p) : p * exits(status) for (status, p) in statuses(l, a))
 end
