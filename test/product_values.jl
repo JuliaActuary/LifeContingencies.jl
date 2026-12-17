@@ -33,6 +33,13 @@
     @test present_value(a, 1; state=(:alive, :alive)) ≈ 1.96
 end
 
+@testset "single-precision rates with a deferral or a guarantee" begin
+    # the grid steps over several years at once, and each step's probabilities must add up to one
+    life = SingleLife(Float32[0.1, 0.1, 0.1])
+    @test present_value(AnnuityDue(life, 0.0, 1; start_time=2)) ≈ 0.81
+    @test present_value(AnnuityDue(life, 0.0, 3; certain=2)) ≈ 2.81
+end
+
 @testset "annuity valuation dates snap within rounding" begin
     lc = LifeContingency(SingleLife(UltimateMortality([0.1, 0.2, 1.0])), 0.04)
     for constructor in (AnnuityDue, AnnuityImmediate), certain in (0, 1)
