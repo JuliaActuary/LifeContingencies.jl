@@ -7,7 +7,7 @@ function _default_issue_year(info::mt.TableInfo, issue_age, issue_year)
     return info.base_year + issue_age - info.anchor_age
 end
 
-@inline function _mortality_binding_info(t, issue_age)
+function _mortality_binding_info(t, issue_age)
     issue_age isa Integer || throw(ArgumentError("supply an integer issue_age"))
     info = mt.tableinfo(t)
     info.event === :death && info.basis != mt.ProbabilityBasis.Dependent ||
@@ -37,7 +37,7 @@ mutable struct MortalityBasis{M<:AbstractVector}
     const issue_age::Int
     const issue_year::Union{Nothing, Int}
 
-    @inline function MortalityBasis(
+    function MortalityBasis(
             t::mt.MortalityTable; issue_age, issue_year = nothing,
             years = nothing, select = true, allow_open_band = false
         )
@@ -46,11 +46,6 @@ mutable struct MortalityBasis{M<:AbstractVector}
         isnothing(issue_year) && _calendar_bound(info) &&
             throw(ArgumentError("supply issue_year for calendar-year mortality"))
         q = mt.rates(t; issue_age, issue_year, years, select, allow_open_band)
-        # Specialize the common case on the table's known vector type. A checked
-        # path can also have a narrower element type than the source vector.
-        if q isa typeof(t.ultimate)
-            return new{typeof(t.ultimate)}(q, info, issue_age, issue_year)
-        end
         return new{typeof(q)}(q, info, issue_age, issue_year)
     end
 end

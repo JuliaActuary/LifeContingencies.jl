@@ -46,19 +46,17 @@ julia> survival(SingleLife(MortalityTables.Gompertz(a=0.0002, b=0.13), issue_age
 0.4750123629834455
 ```
 """
-struct SingleLife{M,D,B} <: Life
+struct SingleLife{B,D} <: Life
     basis::B
     alive::Bool
     fractional_assump::D
     issue_year::Union{Nothing,Int}
 
     function SingleLife(
-            basis::Union{MortalityBasis{M}, DirectMortality{M}};
-            issue_year = basis isa MortalityBasis ? basis.issue_year : nothing,
-            alive = true, fractional_assump = mt.UniformDeaths()
-        ) where {M}
-        year = _issue_year(basis, issue_year)
-        return new{M, typeof(fractional_assump), typeof(basis)}(basis, alive, fractional_assump, year)
+            basis::B; issue_year = basis isa MortalityBasis ? basis.issue_year : nothing,
+            alive = true, fractional_assump::D = mt.UniformDeaths()
+        ) where {B<:Union{MortalityBasis, DirectMortality}, D}
+        return new{B, D}(basis, alive, fractional_assump, _issue_year(basis, issue_year))
     end
 end
 
@@ -100,10 +98,8 @@ function SingleLife(
         select = true, allow_open_band = false, alive = true, fractional_assump = mt.UniformDeaths()
     )
     basis = MortalityBasis(t; issue_age, issue_year, years, select, allow_open_band)
-    return _bound_life(basis, alive, fractional_assump)
+    return SingleLife(basis; alive, fractional_assump)
 end
-# Specialize the keyword call on the concrete rate vector selected by the table.
-_bound_life(basis, alive, fractional_assump) = SingleLife(basis; alive, fractional_assump)
 SingleLife(t::mt.ActuarialTable; kwargs...) =
     throw(ArgumentError("expected annual mortality, got $(mt.tableinfo(t).event). See Experimental.MultipleDecrement."))
 
@@ -196,8 +192,9 @@ JointLife(l1::SingleLife, l2::SingleLife; kwargs...) = JointLife(; lives=(l1, l2
 
 # A rate vector's last rate covers the year from its last age, while a parametric law ends at
 # its own `omega`, the last age at which it is defined.
-mt.omega(l::SingleLife) = mt.omega(l.mortality) - l.issue_age + 1
-mt.omega(l::SingleLife{<:mt.ParametricMortality}) = mt.omega(l.mortality) - l.issue_age
+end_age(q::AbstractVector) = lastindex(q) + 1
+end_age(law::mt.ParametricMortality) = mt.omega(law)
+mt.omega(l::SingleLife) = end_age(l.mortality) - l.issue_age
 
 mt.omega(l::JointLife) = horizon(l.contingency, map(omega, l.lives))
 
@@ -219,12 +216,11 @@ that it can become alive. Use the one-time form or product valuation when the ob
 starting status should determine the result.
 """
 mt.survival(l::SingleLife, to_time) = l.alive ? survival(l, 0, to_time) : zero(survival(l, 0, 0))
-mt.survival(l::SingleLife, from_time, to_time) = survival(l.mortality, l.issue_age + from_time, l.issue_age + to_time, l.fractional_assump)
 
 # Past the last rate, survival is known only once a rate of one has established extinction.
-function mt.survival(l::SingleLife{<:AbstractVector}, from_time, to_time)
+function mt.survival(l::SingleLife, from_time, to_time)
     from_age, to_age = l.issue_age + from_time, l.issue_age + to_time
-    to_age <= lastindex(l.mortality) + 1 || return survival_past_table(l, from_age, to_age)
+    l.mortality isa AbstractVector && to_age > end_age(l.mortality) && return survival_past_table(l, from_age, to_age)
     return survival(l.mortality, from_age, to_age, l.fractional_assump)
 end
 
@@ -238,7 +234,7 @@ end
 end
 
 # The first age by which everyone has died, or `nothing` if the rates never reach one.
-function extinction_age(l::SingleLife{<:AbstractVector})
+function extinction_age(l::SingleLife)
     for age in l.issue_age:lastindex(l.mortality)
         isone(l.mortality[age]) && return age + 1
     end
