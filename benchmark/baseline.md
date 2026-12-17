@@ -15,8 +15,8 @@ vector counts once.
 
 | Construction | Time | Allocations | Bytes allocated | Bytes retained |
 |---|---:|---:|---:|---:|
-| Bind the table for each policy | 1.546 ms | 60,005 | 5,693,648 | 3,920,432 |
-| Share one basis per issue age | 0.091 ms | 340 | 610,448 | 580,928 |
+| Bind the table for each policy | 0.385 ms | 30,003 | 4,253,504 | 3,920,376 |
+| Share one basis per issue age | 0.079 ms | 206 | 602,624 | 580,872 |
 
 The earlier v4 layout (`2a98a65`) shared the rates and stored table information
 in each life. With one basis per age, it retained 1,692,632 bytes. Sharing the
@@ -24,7 +24,7 @@ entire basis reduces each contract from 168 to 56 bytes. Binding a new basis
 per policy adds 24 retained bytes per contract compared with the earlier layout.
 
 Version 3 retained 597,128 bytes by sharing the full source rows. Sharing full
-paths in v4 retained 605,816 bytes. The lower number above comes from selecting
+paths in v4 retained 605,760 bytes. The lower number above comes from selecting
 only the 20 rates each contract needs.
 
 Issue age suffices as a key for this fixed table, selection and horizon.
