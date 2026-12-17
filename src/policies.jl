@@ -82,18 +82,14 @@ function prepare_product(product, coefficient, life)
     return (; contract=scaled, grid, due=is_due(product))
 end
 
-outstanding_dates(product::DeathBenefit, life) = 1:benefit_years(product.term, life)
-outstanding_dates(product::Endowment, life) = 1:product.term
-function outstanding_dates(product::Annuity, life)
+outstanding_dates(product::DeathBenefit, life, state) = 1:benefit_years(product.term, life)
+outstanding_dates(product::Endowment, life, state) = 1:product.term
+function outstanding_dates(product::Annuity, life, state)
     s = schedule(product, life)
-    dates = s.times
-    if !isempty(dates)
-        # A zero contingent installment at established extinction is not an obligation.
-        if s.guaranteed < length(dates) && last(dates) == s.horizon && iszero(survival(life, s.horizon))
-            return dates[1:end-1]
-        end
-    end
-    return dates
+    # A contingent installment at the date by which everyone has died is owed only to a life
+    # observed alive then.
+    unclaimed = isnothing(state) && s.guaranteed < length(s.times) && last(s.times) == s.horizon && extinct(life, s.horizon)
+    return s.times[1:(end - unclaimed)]
 end
 
 outstanding(dates, due, t, phase) =
@@ -118,8 +114,8 @@ function policy_value_column(policy, times; basis=nothing, state=nothing, phase=
     isempty(times) && return T[]
     b = prepare_product(policy.benefit, benefit(policy.benefit), basis.life)
     p = prepare_product(policy.premiums, -policy.premium * benefit(policy.premiums), basis.life)
-    bdates = outstanding_dates(policy.benefit, basis.life)
-    pdates = outstanding_dates(policy.premiums, basis.life)
+    bdates = outstanding_dates(policy.benefit, basis.life, state)
+    pdates = outstanding_dates(policy.premiums, basis.life, state)
     return fixed_policy_values(b, p, bdates, pdates, basis.life, basis.int, times,
         state, phase, Experimental.states(basis.life), T)
 end

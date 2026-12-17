@@ -117,6 +117,24 @@ end
     end
 end
 
+@testset "only the payments that remain are valued" begin
+    # a claim far smaller than the premium that was just paid
+    tiny = LifeContingency(SingleLife([1e-20]), 0.0)
+    policy = PricedPolicy(Insurance(tiny, 1), AnnuityDue(tiny, 1); premium=1)
+    @test policy_value(policy, 0; phase=:after) == 1e-20
+    @test policy_value(policy, 0; phase=:after, state=:alive) == 1e-20
+    unlikely = AnnuityDue(SingleLife([1 - 2.0^-53, 1.0]), 0.0, 2)
+    @test present_value(unlikely, 0; phase=:after, state=:alive) == 2.0^-53
+
+    # a life observed alive after a rate of one can still claim the last installment
+    late = LifeContingency(SingleLife([1.0, 0.25]), 0.0)
+    annuity = AnnuityImmediate(late, 2)
+    paid_up = PricedPolicy(annuity, AnnuityDue(late, 0); premium=0)
+    @test present_value(annuity, 1; state=:alive) == 0.75
+    @test policy_value(paid_up, 1; state=:alive) == 0.75
+    @test policy_value(paid_up, 0:2; state=:alive) == [0, 0.75, 0]
+end
+
 struct ReserveCountedMortality <: AbstractVector{Float64}
     rates::Vector{Float64}
     reads::Base.RefValue{Int}

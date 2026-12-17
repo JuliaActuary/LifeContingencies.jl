@@ -285,12 +285,13 @@ function check_valuation(time, phase, life, state)
         throw(ArgumentError("state must be one of $(Experimental.states(life)); got $state"))
 end
 
-# State and certain payments at a date; incoming transition payments have already settled.
-function payment_now(contract, t, state)
-    return sum(map(values(contract)) do c
-        c isa CertainPayment && return sum((a for (date, a) in zip(c.times, c.amounts) if date == t); init=zero(eltype(c.amounts)))
-        return Experimental.state_amount(c, t, state)
-    end)
+# What is left at `time`, from a grid that starts then. Incoming transition payments have settled;
+# payments scheduled at `time` itself are left only with `now`.
+remaining(c::TransitionPayment, time, now) = c
+remaining(c::StatePayment, time, now) = StatePayment((t, state) -> t > time || now ? c.f(t, state) : 0)
+function remaining(c::CertainPayment, time, now)
+    k = (now ? searchsortedfirst(c.times, time) : searchsortedlast(c.times, time) + 1):length(c.times)
+    return CertainPayment(c.times[k], c.amounts[k])
 end
 
 function conditional_product_value(ins, time, state, phase)
@@ -299,7 +300,8 @@ function conditional_product_value(ins, time, state, phase)
     (; contract, grid) = unit_payments(ins)
     future_grid = sort!(unique!([time; filter(t -> t > time, collect(grid))]))
     T = value_type(ins.life, ins.int)
-    v = sum(present_values(contract, ins.life, ins.int; grid=future_grid, initial=[state => one(T)], numbertype=T))
-    (is_due(ins) && phase === :before) || (v -= payment_now(contract, time, state))
-    return benefit(ins) * v
+    left = map(c -> remaining(c, time, is_due(ins) && phase === :before), contract)
+    # only guarantees are left once the contingency has ended, and they need no mortality
+    active(ins.life, state) || (left = map(c -> c isa CertainPayment ? c : CertainPayment(1:0, T[]), left))
+    return benefit(ins) * sum(present_values(left, ins.life, ins.int; grid=future_grid, initial=[state => one(T)], numbertype=T))
 end
