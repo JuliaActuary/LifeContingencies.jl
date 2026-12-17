@@ -1,5 +1,53 @@
 # Benchmark baseline
 
+## Sharing mortality across a portfolio
+
+Run `include("benchmark/portfolio.jl")` with BenchmarkTools, LifeContingencies 4
+and MortalityTables 4 available. The script constructs 10,000 twenty-year
+term contracts using table 1118, 61 issue ages and five issue years. It times
+the full construction of each portfolio, including building the dictionary
+of bases. It then checks that the two portfolios have identical issue years
+and present values for every policy.
+
+Local medians on Julia 1.13.4 are shown below. Retained bytes refer to the
+returned contracts measured together with `Base.summarysize`, so each shared
+vector counts once.
+
+| Construction | Time | Allocations | Bytes allocated | Bytes retained |
+|---|---:|---:|---:|---:|
+| Bind the table for each policy | 0.385 ms | 30,003 | 4,253,504 | 3,920,376 |
+| Share one basis per issue age | 0.079 ms | 206 | 602,624 | 580,872 |
+
+The earlier v4 layout (`2a98a65`) shared the rates and stored table information
+in each life. With one basis per age, it retained 1,692,632 bytes. Sharing the
+entire basis reduces each contract from 168 to 56 bytes. Binding a new basis
+per policy adds 24 retained bytes per contract compared with the earlier layout.
+
+Version 3 retained 597,128 bytes by sharing the full source rows. Sharing full
+paths in v4 retained 605,760 bytes. The lower number above comes from selecting
+only the 20 rates each contract needs.
+
+Issue age suffices as a key for this fixed table, selection and horizon.
+Include the issue year when rates depend on calendar time.
+
+## Whole-life insurance with a constant yield curve
+
+With FinanceModels on the Julia load path, `benchmark/baseline.jl` measures
+whole-life insurance on the select row for age 30 of table 1118 using both
+`FinanceModels.Yield.Constant(0.04)` and `0.04`. It checks that both give the
+same present value. The curve benchmark is optional so FinanceModels remains
+outside the package dependencies.
+
+Local results on Julia 1.13.4, FinanceModels 7.7.0 and FinanceCore 3.3.0 for a
+prebuilt contract. Each time is the best of three one-second BenchmarkTools medians.
+
+| Discount input | 3.0.0 | 4.0.0 | Allocations | Bytes |
+|---|---:|---:|---:|---:|
+| `Yield.Constant(0.04)` | 3.37 μs | 2.36 μs | 20 → 8 | 752 → 336 |
+| `0.04` | 3.91 μs | 2.43 μs | 20 → 8 | 736 → 320 |
+
+## Original baseline
+
 Recorded on branch `refactor/01-baseline-mt3` (PR 1), after the MortalityTables 3 migration and before any algorithm changes. PR 4 sets its budgets from these numbers. The baseline uses MortalityTables 3 rather than `master`'s 2.6, so that later comparisons share a dependency set.
 
 Reproduce with `julia --project=. benchmark/baseline.jl`. Times are the minimum of 20 runs after a warm-up. Compare them only against runs on the same machine. Mortality-read counts are exact and machine-independent.

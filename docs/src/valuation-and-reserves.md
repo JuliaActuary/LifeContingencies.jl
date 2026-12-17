@@ -220,7 +220,8 @@ then undefined even though guaranteed payments remain; pass `state=:dead` (or
 horizon retains both lives' mortality support even if one life was dead at issue, so it
 may extend beyond the last possible survivor from the recorded issue statuses. Explicit
 observed states can differ from those statuses; the horizon does not change with them.
-Once every scheduled obligation has settled, all state choices return zero.
+Once every scheduled obligation has settled, all state choices return zero. Before that, a
+life observed alive needs rates that [cover the rest of the contract](@ref observed-status).
 
 ## Established premium versus valuation net premium
 

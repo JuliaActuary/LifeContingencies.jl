@@ -12,6 +12,7 @@ CurrentModule = LifeContingencies
 See [Mortality and lives](mortality-and-lives.md) and [Joint lives](joint-lives.md).
 
 ```@docs
+MortalityBasis
 SingleLife
 JointLife
 LifeContingency

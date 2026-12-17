@@ -1,3 +1,15 @@
+# LifeContingencies v4.0.0
+
+- `MortalityBasis(table; issue_age, ...)` checks and copies a selection once. Use `SingleLife(basis)` to share the rates and table information across lives. Access the selection through `life.basis`. Treat the shared vector as read-only. A cohort basis retains its original issue year.
+- Use Julia 1.10 or newer and MortalityTables 4. Pass `SingleLife(MortalityTables.table(1118); issue_age=40)` to bind a checked table. Vectors are copied. Rebind after editing. Use the original issue year for cohorts and retain it during revaluation.
+- A grouped table such as 352 takes the actual issue age. A missing row fails at construction. A lapse table cannot supply single-life mortality.
+- `Experimental.MultipleDecrement` supports annual death and optional lapse. Name the insured transition explicitly. The example in the annual competing decrements guide shows how to price and revalue it.
+- Annual claims retain their settlement dates on finer observation grids. The direct decrement preserves tiny death payments. Conditional death-benefit values require a policy anniversary. The priced premium stays fixed under revaluation.
+- Pass `state=:alive` only with rates that cover the rest of the contract. `present_value`, `policy_value` and `reserve_premium_net` raise a `DomainError` when the rates end before the last payment that depends on survival and have no rate of 1 from the valuation date on. 3.0 missed this when a rate of 1 applied before the valuation date. It then returned a number, such as 0 for term insurance.
+- For a life observed alive on the date its rates end, `policy_value` includes a premium or an installment due then, as `present_value` does. The last value of a whole-life column with `state=:alive` is therefore minus the premium. It used to be 0.
+- Only a rate of 1 shows that everyone has died. `survival(life, s, t)` past the end of the rates raises a `DomainError` if the only rate of 1 applies before `s`. Whole-life products and commutation sums raise one if survival only rounds to zero.
+- Values after a payment no longer lose amounts much smaller than that payment. `Experimental.policy_values` rejects a terminal value of `nothing`, which counted as zero.
+
 # LifeContingencies v3.0.0
 
 A breaking release. Lives and products share finite-state transition and payment

@@ -5,8 +5,10 @@ premiums and net premium reserves. It combines mortality from
 [MortalityTables.jl](https://github.com/JuliaActuary/MortalityTables.jl) with a rate or yield
 curve and a payment schedule.
 
-These are the **3.0** docs: Julia **1.10+**, MortalityTables **3**, and FinanceCore **3**.
-If you already use 2.x, start with [Migrating to 3.0](migration.md).
+LifeContingencies **4.0** requires Julia **1.10+**, MortalityTables **4** and FinanceCore **3**.
+For changes from earlier versions, see [Migrating to 4.0](migration.md).
+
+[Design and internals](design.md) follows a death claim from a mortality assumption to a cash flow and a reserve. It explains why the model, payment rule and settlement date are separate.
 
 ## [Features](@id Features)
 
@@ -35,6 +37,7 @@ annuities, pricing and a reserve. Then choose a task:
 | I want to… | Read |
 |---|---|
 | Use a select table or a mortality law | [Mortality and lives](mortality-and-lives.md) |
+| Share selected rates across a portfolio | [Reusing mortality rates](@ref shared-mortality) |
 | Set payment frequency, deferral or a guarantee | [Insurance and annuities](insurance-and-annuities.md) |
 | Value future payments or calculate a reserve | [Valuation and reserves](valuation-and-reserves.md) |
 | Value first-to-die or last-survivor benefits | [Joint lives](joint-lives.md) |

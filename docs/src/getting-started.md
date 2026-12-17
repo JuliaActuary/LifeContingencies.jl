@@ -8,7 +8,7 @@ In Julia's package mode (`]`), install the package and its mortality-table depen
 pkg> add LifeContingencies MortalityTables
 ```
 
-This guide targets LifeContingencies 3.0 and Julia 1.10 or newer. Check your installed
+This guide targets LifeContingencies 4.0, MortalityTables 4 and Julia 1.10 or newer. Check your installed
 versions with `pkg> status`.
 
 ## Start with a table you can check by hand

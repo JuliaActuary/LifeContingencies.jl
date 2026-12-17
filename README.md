@@ -11,7 +11,7 @@ supports custom multi-state models, including recovery and duration-dependent be
 
 ## Install and try it
 
-Requires **Julia 1.10+** and **MortalityTables 3**. In Julia's package mode:
+Requires **Julia 1.10+** and **MortalityTables 4**. In Julia's package mode:
 
 ```text
 pkg> add LifeContingencies MortalityTables
@@ -31,6 +31,17 @@ premium_net(lc)                     # net annual premium, fixed at issue
 reserve_premium_net(lc, 1)          # in force at year one, before its premium
 ```
 
+For a portfolio, bind a selection once and share its rates across lives.
+
+```julia
+vbt = MortalityTables.table(1118)
+basis = MortalityBasis(vbt; issue_age=40)
+lives = [SingleLife(basis; issue_year=y) for y in 2020:2025]
+```
+
+Treat the shared rates as read-only. See [Mortality and lives](docs/src/mortality-and-lives.md)
+for an example with several issue ages and the rules for cohort tables.
+
 ## Learn more
 
 - [Getting started](https://docs.juliaactuary.org/LifeContingencies/stable/getting-started/)
@@ -38,7 +49,7 @@ reserve_premium_net(lc, 1)          # in force at year one, before its premium
 - [Valuation and reserves](https://docs.juliaactuary.org/LifeContingencies/stable/valuation-and-reserves/)
 - [Building multi-state models](https://docs.juliaactuary.org/LifeContingencies/stable/multi-state-models/)
 - [LTC worked example](https://docs.juliaactuary.org/LifeContingencies/stable/ltc/)
-- [Migrating from 2.x](https://docs.juliaactuary.org/LifeContingencies/stable/migration/) and [NEWS](NEWS.md)
+- [Migrating to 4.0](docs/src/migration.md) and [NEWS](NEWS.md)
 
 The [development docs](https://docs.juliaactuary.org/LifeContingencies/dev/) describe unreleased
 changes. The textbook API is stable; interfaces in `LifeContingencies.Experimental` may

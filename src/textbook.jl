@@ -42,14 +42,14 @@ The issue-date value of a unit death benefit for the year starting at policy dur
 Import `C` explicitly from LifeContingencies.
 """
 function C(lc::LifeContingency, to_time)
-    return discount(lc.int, to_time + 1) * (l(lc, to_time) - l(lc, to_time + 1))
+    return discount(lc.int, to_time + 1) * death_mass(lc.life,to_time,to_time+1)
 end
 
 # Commutation sums run through the last whole year the mortality assumption covers.
 function last_table_year(lc::LifeContingency)
     ω = omega(lc)
     isinf(ω) && throw(DomainError(ω, "commutation sums run to the end of the mortality table, and parametric mortality defined at every age has none"))
-    iszero(survival(lc, floor(Int, ω))) || throw(beyond_assumption(lc.life, ω))
+    extinct(lc.life, floor(Int, ω)) || throw(beyond_assumption(lc.life, ω))
     return floor(Int, ω) - 1
 end
 
@@ -178,8 +178,11 @@ phases, which apply before/after every state payment. In both phases, valuation 
 within `1e-9 / frequency` years of a scheduled payment are snapped to its date (or within
 four floating-point ulps, if larger), capped below half a payment period. Death insurance
 and endowments use annual frequency. This also covers date drift from repeated additions
-in projection loops. Pass `state` for a known current status;
-otherwise the value retains the issue distribution. Dividing by the survivorship
+in projection loops. Pass `state` for a known current status. A life observed alive needs
+rates from `time` to the last payment that depends on survival, or a rate of 1 in between;
+otherwise the value is unknown and the call raises a `DomainError`.
+
+Without `state`, the value retains the issue distribution. Dividing by the survivorship
 gives one only when every remaining payment depends on being in force at `time`, as for a
 life annuity outside its guarantee period, or a death benefit valued at the end of a policy
 year:
