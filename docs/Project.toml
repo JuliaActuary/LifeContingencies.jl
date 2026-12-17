@@ -1,5 +1,6 @@
 [deps]
 Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
+DocumenterCodeBlocks = "b6400b83-267f-4b55-9fd8-bffc853bdfd8"
 FinanceCore = "b9b1ffdd-6612-4b69-8227-7663be06e089"
 FinanceModels = "77f2ae65-bdde-421f-ae9d-22f1af19dd76"
 LifeContingencies = "c8f0d631-89cd-4a1f-93d0-7542c3692561"
@@ -12,6 +13,7 @@ LifeContingencies = {path = ".."}
 
 [compat]
 Documenter = "1"
+DocumenterCodeBlocks = "1"
 FinanceCore = "3"
 FinanceModels = "6"
 Markdown = "1"
