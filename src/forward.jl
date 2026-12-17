@@ -38,44 +38,42 @@ end
 # state payments for the occupancy then, and transition payments for the interval ending
 # then. It returns the last `acc` and the occupancy at the last grid time.
 function forward(step, acc, contract, model, grid, start, index, ::Type{T}) where {T}
-    current, next = Occupancy{T}(), Occupancy{T}()
+    current, spare = occupancy(index, T), occupancy(index, T)
     for (state, p) in start
-        add!(current, position!(index, state), p)
+        current = add(current, position!(index, state), p)
     end
     nothing_due = map(_ -> zero(T), contract)
     n = length(grid)
     due = nothing_due
     for k in 1:n
         t = grid[k]
-        for i in current.positions
-            p = current.mass[i]
+        for i in positions(current)
+            p = mass(current, i)
             iszero(p) && continue
             due = add_state_amounts(due, contract, p, t, index.states[i])
         end
         acc = step(acc, k, due, current)
         k == n && break
-        due = advance!(next, current, contract, model, Interval(t, grid[k + 1]), index, nothing_due, T)
-        clear!(current)
-        current, next = next, current
+        next, due = advance(spare, current, contract, model, Interval(t, grid[k + 1]), index, nothing_due, T)
+        current, spare = next, cleared(current)
     end
     return acc, current
 end
 
-# Move the mass in `current` over `interval` into `next`, adding the transition payments for
-# the interval to `due`.
+# Move the mass in `current` over `interval` into the empty `next`, adding the transition
+# payments for the interval to `due`.
 # Inline this barrier so that a contract containing only state and certain
 # rewards drops the unused transition-payment arithmetic in the inner loop.
-@inline function advance!(next, current, contract, model, interval, index, due, ::Type{T}) where {T}
-    for i in current.positions
-        p = current.mass[i]
+@inline function advance(next, current, contract, model, interval, index, due, ::Type{T}) where {T}
+    for i in positions(current)
+        p = mass(current, i)
         iszero(p) && continue
         state = index.states[i]
-        due = fold_row(due, transitions(model, interval, state), state, interval, T) do due, next_state, q
-            add!(next, position!(index, next_state), p * q)
-            add_transition_amounts(due, contract, p * q, interval, state, next_state)
+        next, due = fold_row((next, due), transitions(model, interval, state), state, interval, T) do (next, due), next_state, q
+            (add(next, position!(index, next_state), p * q), add_transition_amounts(due, contract, p * q, interval, state, next_state))
         end
     end
-    return due
+    return next, due
 end
 
 add_state_amounts(due, contract, p, t, state) =

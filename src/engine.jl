@@ -170,8 +170,20 @@ function clear!(o::Occupancy)
     return nothing
 end
 
-snapshot(index, o::Occupancy) =
-    Dict(index.states[i] => o.mass[i] for i in o.positions if !iszero(o.mass[i]))
+# What the forward pass needs from a distribution over state positions. A model that lists its
+# states keeps the mass in a tuple, so a step allocates and tracks nothing.
+occupancy(::StateIndex, ::Type{T}) where {T} = Occupancy{T}()
+occupancy(::ListedIndex{S,N}, ::Type{T}) where {S,N,T} = ntuple(_ -> zero(T), Val(N))
+positions(o::Occupancy) = o.positions
+positions(::NTuple{N}) where {N} = Base.OneTo(N)
+mass(o::Occupancy, i) = o.mass[i]
+mass(o::Tuple, i) = o[i]
+add(o::Occupancy, i, p) = (add!(o, i, p); o)
+add(o::Tuple, i, p) = Base.setindex(o, o[i] + p, i)
+cleared(o::Occupancy) = (clear!(o); o)
+cleared(o::Tuple) = map(zero, o)
+
+snapshot(index, o) = Dict(index.states[i] => mass(o, i) for i in positions(o) if !iszero(mass(o, i)))
 
 distribution_pairs(d::AbstractDict) = collect(d)
 distribution_pairs(d::AbstractVector{<:Pair}) = d
