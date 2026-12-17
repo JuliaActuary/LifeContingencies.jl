@@ -125,32 +125,14 @@ function present_values(contract::NamedTuple, model, curve; grid, initial, numbe
     return discount_states(contract, model, curve, grid, start, state_index(model, S), numbertype)
 end
 
-# Only delayed edges need a second discount factor. State payments and
-# immediate edges share the grid-date factor even in mixed contracts.
-_grid_settlement(::Union{StatePayment, CertainPayment}, grid) = true
-_grid_settlement(c::TransitionPayment, grid) = c.settle === identity || (c.settle === ceil && eltype(grid) <: Integer)
-@inline _add_discounted(v, x, c, d, curve, origin, t) = v + d * x
-@inline function _add_discounted(v, x, c::TransitionPayment, d, curve, origin, t)
-    iszero(x) && return v
-    date = settlement(c, t)
-    return v + (date == t ? d : discount(curve, origin, date)) * x
-end
-
 function discount_states(contract, model, curve, grid, start, index, ::Type{T}) where {T}
     t₀ = first(grid)
     values = map(_ -> zero(T), contract)
     if needs_occupancy(contract)
-        if all(c -> _grid_settlement(c, grid), Base.values(contract))
-            values, _ = forward(values, contract, model, grid, start, index, T) do acc, k, due, _
-                d = discount(curve, t₀, grid[k])
-                map((v, x) -> v + d * x, acc, due)
-            end
-        else
-            values, _ = forward(values, contract, model, grid, start, index, T) do acc, k, due, _
-                t = grid[k]
-                d = discount(curve, t₀, t)
-                map((v, x, c) -> _add_discounted(v, x, c, d, curve, t₀, t), acc, due, contract)
-            end
+        values, _ = forward(values, contract, model, grid, start, index, T) do acc, k, due, _
+            t = grid[k]
+            d = discount(curve, t₀, t)
+            map((v, x, c) -> v + discounted(c, x, curve, t₀, t, d), acc, due, contract)
         end
     end
     return map((c, v) -> component_before(c, v, curve, t₀, T), contract, values)
