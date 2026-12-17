@@ -303,6 +303,6 @@ function conditional_product_value(ins, time, state, phase)
     T = value_type(ins.life, ins.int)
     left = map(c -> remaining(c, time, is_due(ins) && phase === :before), contract)
     # only guarantees are left once the contingency has ended, and they need no mortality
-    active(ins.life, state) || (left = map(c -> c isa CertainPayment ? c : CertainPayment(1:0, T[]), left))
+    active(ins.life, state) || (left = map(c -> c isa CertainPayment ? c : CertainPayment(1:0, 1:0), left))
     return benefit(ins) * sum(present_values(left, ins.life, ins.int; grid=future_grid, initial=[state => one(T)], numbertype=T))
 end
