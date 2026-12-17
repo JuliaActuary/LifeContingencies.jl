@@ -228,18 +228,24 @@ end
 @noinline function survival_past_table(l::SingleLife, from_age, to_age)
     certain = survival(l.mortality, l.issue_age, l.issue_age, l.fractional_assump)
     from_age == to_age && return certain
-    isnothing(extinction_age(l)) && throw(DomainError(to_age,
-        "the mortality rates end at age $(lastindex(l.mortality)) without reaching a rate of 1, so survival to age $to_age is unknown; supply rates that cover it"))
+    extinct(l, omega(l), from_age - l.issue_age, :alive) || throw(DomainError(to_age,
+        "the mortality rates from age $from_age on end at age $(lastindex(l.mortality)) without reaching a rate of 1, so survival to age $to_age is unknown; supply rates that cover it"))
     return zero(certain)
 end
 
-# The first age by which everyone has died, or `nothing` if the rates never reach one.
-function extinction_age(l::SingleLife)
-    for age in l.issue_age:lastindex(l.mortality)
-        isone(l.mortality[age]) && return age + 1
-    end
-    return nothing
+# Whether the assumption establishes that a contingency in `state` at `from` has ended by `t`.
+# For rates that takes a rate of one: a survival probability can also round to zero.
+function extinct(l::SingleLife, t, from = 0, state = starting_state(l))
+    state === :dead && return true
+    from < t || return false
+    l.mortality isa AbstractVector || return iszero(survival(l, from, t))
+    first_age = floor(Int, l.issue_age + from)
+    last_age = min(floor(Int, l.issue_age + t) - 1, lastindex(l.mortality))
+    # from the end, where a complete table has its rate of one
+    return any(age -> coalesce(isone(l.mortality[age]), false), last_age:-1:first_age)
 end
+extinct(l::JointLife, t, from = 0, state = starting_state(l)) =
+    !active(l, map((life, status) -> extinct(life, t, from, status) ? :dead : :alive, l.lives, state))
 
 # Each life's status at issue.
 starting_state(l::SingleLife) = l.alive ? :alive : :dead

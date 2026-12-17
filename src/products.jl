@@ -96,7 +96,7 @@ function benefit_years(term, life)
     covered = isinf(horizon) ? term : floor(Int, horizon)
     years = isnothing(term) ? covered : min(term, covered)
     continues = isnothing(term) || term > years
-    continues && !iszero(survival(life, years)) && throw(beyond_assumption(life, horizon))
+    continues && !extinct(life, years) && throw(beyond_assumption(life, horizon))
     return years
 end
 
@@ -198,7 +198,7 @@ include("schedules.jl")
 # Guaranteed installments are a certain payment; the rest are paid while the life is in force.
 function unit_payments(ins::Annuity, life=ins.life)
     s = schedule(ins, life)
-    s.continues && !iszero(survival(life, s.horizon)) && throw(beyond_assumption(life, s.horizon))
+    s.continues && !extinct(life, s.horizon) && throw(beyond_assumption(life, s.horizon))
     guaranteed = s.times[1:s.guaranteed]
     contingent = s.times[s.guaranteed+1:end]
     contract = (

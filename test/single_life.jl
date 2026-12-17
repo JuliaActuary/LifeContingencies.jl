@@ -108,6 +108,24 @@
         @test_throws DomainError survival(incomplete, 3)
         @test_throws DomainError survival(incomplete, 1, 3)
 
+        # a rate of one before the starting age says nothing about a life alive then
+        early = SingleLife(UltimateMortality([1.0, 0.25]))
+        @test survival(early, 3) == 0
+        @test survival(early, 0.5, 3) == 0
+        @test survival(early, 1, 2) == 0.75
+        @test_throws DomainError survival(early, 1, 3)
+        @test_throws DomainError decrement(early, 1, 3)
+
+        # survival that rounds to zero is not extinction
+        halves = LifeContingency(SingleLife(fill(0.5f0, 160)), 0.0f0)
+        @test survival(halves, 160) == 0
+        @test_throws DomainError survival(halves, 161)
+        @test_throws DomainError present_value(Insurance(halves))
+        @test_throws DomainError present_value(AnnuityDue(halves))
+        @test_throws DomainError present_value(Insurance(halves, 161))
+        @test_throws DomainError M(halves, 0)
+        @test present_value(Insurance(halves, 160)) ≈ 1
+
         # parametric mortality has no table end
         gompertz = SingleLife(MortalityTables.Gompertz(a=0.0002, b=0.13), issue_age=40)
         @test 0 < survival(gompertz, 60) < 1e-10

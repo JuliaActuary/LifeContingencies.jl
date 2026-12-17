@@ -49,7 +49,7 @@ end
 function last_table_year(lc::LifeContingency)
     ω = omega(lc)
     isinf(ω) && throw(DomainError(ω, "commutation sums run to the end of the mortality table, and parametric mortality defined at every age has none"))
-    iszero(survival(lc, floor(Int, ω))) || throw(beyond_assumption(lc.life, ω))
+    extinct(lc.life, floor(Int, ω)) || throw(beyond_assumption(lc.life, ω))
     return floor(Int, ω) - 1
 end
 

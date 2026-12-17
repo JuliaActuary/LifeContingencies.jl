@@ -172,9 +172,12 @@ age, and reaching it does not by itself prove extinction.
 
 | Assumption | What is known at its end? | Product consequence |
 |---|---|---|
-| Rate vector reaching a rate of 1 | The life dies by the end of that rate's year | Survival beyond it is zero, so lifetime products are defined |
+| Rate vector reaching a rate of 1 | A life alive before that rate's year dies by its end | Survival beyond it is zero, so lifetime products are defined |
 | Rate vector ending without reaching 1 | Survival beyond the table is unknown | Contingent payments past the end raise a `DomainError` |
 | Parametric law | Support follows the law's domain, possibly infinite or fractional | Give textbook products an explicit supported term |
+
+Only a rate of 1 counts. A survival probability that is too small for its number type and
+rounds to zero does not show that everyone has died.
 
 A vector whose last rate is at age 100 covers the year beginning at 100. For issue age 60,
 its life horizon is `100 - 60 + 1 = 41`. A parametric law instead uses its own terminal age
