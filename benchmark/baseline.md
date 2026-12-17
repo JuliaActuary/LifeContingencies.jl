@@ -38,15 +38,13 @@ whole-life insurance on the select row for age 30 of table 1118 using both
 same present value. The curve benchmark is optional so FinanceModels remains
 outside the package dependencies.
 
-Moving the settlement check outside the forward loop gave the following
-results on Julia 1.13.4, FinanceModels 7.7.0 and FinanceCore 3.3.0. These
-are medians of five one-second BenchmarkTools medians for each prebuilt
-contract. Allocations were unchanged.
+Local results on Julia 1.13.4, FinanceModels 7.7.0 and FinanceCore 3.3.0 for a
+prebuilt contract. Each time is the best of three one-second BenchmarkTools medians.
 
-| Discount input | Before (650b6c3) | After | Allocations | Bytes |
+| Discount input | 3.0.0 | 4.0.0 | Allocations | Bytes |
 |---|---:|---:|---:|---:|
-| `Yield.Constant(0.04)` | 3.526 μs | 3.255 μs | 20 | 784 |
-| `0.04` | 3.875 μs | 3.755 μs | 20 | 768 |
+| `Yield.Constant(0.04)` | 3.37 μs | 2.36 μs | 20 → 8 | 752 → 336 |
+| `0.04` | 3.91 μs | 2.43 μs | 20 → 8 | 736 → 320 |
 
 ## Original baseline
 

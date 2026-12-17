@@ -222,14 +222,13 @@ function check_contract(contract::NamedTuple, grid)
 end
 
 # Read `row` once, checking it as it goes, and fold `f(acc, next_state, q)` over its edges
-# with nonzero probability.
+# with nonzero probability. `foldl` unrolls a row that is a tuple, but Julia 1.10 needs the hint
+# to inline what it calls.
 function fold_row(f, acc, row, state, interval, ::Type{T}) where {T}
-    total, slack = zero(T), zero(T)
-    for (next_state, q) in row
+    acc, total, slack = foldl(row; init = (acc, zero(T), zero(T))) do (acc, total, slack), (next_state, q)
+        @inline
         q < 0 && throw(ArgumentError("negative probability $q for $state → $next_state over $interval"))
-        total += q
-        slack += rounding_slack(q)
-        iszero(q) || (acc = f(acc, next_state, q))
+        return (iszero(q) ? acc : f(acc, next_state, q), total + q, slack + rounding_slack(q))
     end
     abs(total - 1) <= slack || throw(ArgumentError("transition probabilities from $state over $interval sum to $total, not 1"))
     return acc
