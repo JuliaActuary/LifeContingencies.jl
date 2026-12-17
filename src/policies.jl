@@ -170,8 +170,9 @@ Death benefits through the valuation anniversary have settled. `phase=:before` i
 the premium due then (terminal reserve); `phase=:after` settles it (initial reserve).
 Default conditioning is on the contingency remaining active; `state` supplies a known
 single or joint status. Impossible conditioning before contractual termination raises
-`DomainError`, and so does a life observed alive after the only rate of 1. Once all
-obligations have settled, the reserve is zero.
+`DomainError`. So does a life observed alive if later rates exist and none of them is 1.
+On the date the rates end, the reserve for a life observed alive is minus the premium due
+then. Once all obligations have settled, the reserve is zero.
 """
 reserve_premium_net(lc::LifeContingency, times; state=nothing, phase=:before) =
     policy_value(PricedPolicy(Insurance(lc), AnnuityDue(lc)), times; state, phase)

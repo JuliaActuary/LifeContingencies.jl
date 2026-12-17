@@ -171,6 +171,8 @@ end
     @test policy_value(whole_life, 2:3; state=:alive) == [-whole_life.premium, 0]
     @test policy_value(whole_life, 2:3; state=:alive, phase=:after) == [0, 0]
     @test policy_value(whole_life, 2:3) == [0, 0]
+    @test reserve_premium_net(life, 0.0, 2:3; state=:alive) == [-whole_life.premium, 0]
+    @test_throws DomainError reserve_premium_net(early, 0.0, 1; state=:alive)
 
     # for two lives, only those observed alive matter
     joint = JointLife(life, SingleLife([0.1, 0.1, 0.1, 1.0]); contingency=LastSurvivor())

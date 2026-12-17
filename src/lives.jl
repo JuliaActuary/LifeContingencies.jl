@@ -229,7 +229,7 @@ end
     certain = survival(l.mortality, l.issue_age, l.issue_age, l.fractional_assump)
     from_age == to_age && return certain
     extinct(l, omega(l), from_age - l.issue_age, :alive) || throw(DomainError(to_age,
-        "the mortality rates from age $from_age on end at age $(lastindex(l.mortality)) without reaching a rate of 1, so survival to age $to_age is unknown; supply rates that cover it"))
+        "the mortality rates end at age $(lastindex(l.mortality)) and none from age $from_age on is 1, so survival to age $to_age is unknown; supply rates that cover it"))
     return zero(certain)
 end
 
