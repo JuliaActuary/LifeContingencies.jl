@@ -49,7 +49,7 @@ for an example with several issue ages and the rules for cohort tables.
 - [Valuation and reserves](https://docs.juliaactuary.org/LifeContingencies/stable/valuation-and-reserves/)
 - [Building multi-state models](https://docs.juliaactuary.org/LifeContingencies/stable/multi-state-models/)
 - [LTC worked example](https://docs.juliaactuary.org/LifeContingencies/stable/ltc/)
-- [Migrating to 4.0](docs/src/migration.md) and [NEWS](NEWS.md)
+- [Migrating to 4.0](docs/src/migration.md)
 
 The [development docs](https://docs.juliaactuary.org/LifeContingencies/dev/) describe unreleased
 changes. The textbook API is stable; interfaces in `LifeContingencies.Experimental` may

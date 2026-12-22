@@ -20,7 +20,7 @@ See [Annual competing decrements](competing.md).
 
 3.0 preserves the public textbook constructor names and rebuilds their probability and
 valuation calculations over a shared finite-state engine. Where results change, 3.0 is
-correcting them; each change is listed below. Use this guide alongside [NEWS](https://github.com/JuliaActuary/LifeContingencies.jl/blob/master/NEWS.md).
+correcting them, and the main changes are listed below.
 
 ## Environment and fractional assumptions
 
