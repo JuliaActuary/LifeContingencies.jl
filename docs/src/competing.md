@@ -21,7 +21,7 @@ pv
 
 The example tests arithmetic. The user must justify combining studies and assuming an absolute basis. For a company assumption use `MT.DecrementTable([.12,.10,.08]; event=:lapse, basis=MT.ProbabilityBasis.Absolute)` and a horizon of three years or less.
 
-If death acts first with probability .10 and lapse follows at .20, death gets .10 and lapse gets .18. Reversing the order gives .08 and .20. Both leave .72 active. The insured transition determines the claim. `E.ConstantForces()` lets both act through the year. In the last year of a table, where the death rate is 1, every exit is then a death. A lapse rate of 1 raises an error.
+If death acts first with probability .10 and lapse follows at .20, death gets .10 and lapse gets .18. Reversing the order gives .08 and .20. Both leave .72 active. The insured transition determines the claim. `E.ConstantForces()` lets both act through the year. An event with a rate of 1 then takes every exit in that year. In the last year of a table that means no lapses. If you give a lapse rate of 1 for the end of a level term, it also means no death claims in that year, so use `E.EndOfPeriod(:lapse)` if those policies lapse at the anniversary.
 
 If you've already selected the death rates for the policy's other products, pass that `MortalityBasis` in place of the table. It brings the issue age and issue year with it.
 

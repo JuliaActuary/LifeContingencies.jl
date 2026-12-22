@@ -93,12 +93,18 @@ end
     @test E.compose(a, b).exits == (death = 1 // 10, lapse = 9 // 50)
     @test E.compose(b, a).exits == (death = 2 // 25, lapse = 1 // 5)
     @test_throws MethodError E.compose(a, E.Row(1 // 1, (death = 0 // 1,)))
-    # a certain death takes every exit, which is the limit of the shares
-    @test E.combine((death = 1.0, lapse = 0.2), E.ConstantForces()) == E.stage((death = 1.0, lapse = 0.2), :death)
-    near = E.combine((death = 1 - 1.0e-12, lapse = 1.0e-9), E.ConstantForces())
-    @test near.exits.death ≈ 1 atol = 1.0e-9
-    @test_throws "EndOfPeriod(:lapse)" E.combine((death = 0.1, lapse = 1.0), E.ConstantForces())
+    # a certain event takes every exit, which is the limit of the shares, whichever event it is
+    for certain in (:death, :lapse), other in (0.0, 0.2, 0.999)
+        rates(q) = certain === :death ? (death = q, lapse = other) : (death = other, lapse = q)
+        row = E.combine(rates(1.0), E.ConstantForces())
+        @test row == E.stage(rates(1.0), certain)
+        @test row.stay == 0 && row.exits[certain] == 1 && sum(row.exits) == 1
+        shares = [E.combine(rates(1 - e), E.ConstantForces()).exits[certain] for e in (1.0e-2, 1.0e-6, 1.0e-12)]
+        @test issorted(shares) && shares[end] <= 1
+    end
     @test_throws DomainError E.combine((death = 1.0, lapse = 1.0), E.ConstantForces())
+    # with a lapse rate of 1, only a lapse at the anniversary keeps the deaths
+    @test E.combine((death = 0.1, lapse = 1.0), E.EndOfPeriod(:lapse)).exits == (death = 0.1, lapse = 0.9)
     @test E.combine((death = 1.0e-20, lapse = 0.0), E.ConstantForces()).exits.death ≈ 1.0e-20
     death = MT.MortalityTable(MT.UltimateMortality([0.1, 0.1]; start_age = 40))
     lapse = MT.DecrementTable([0.2, 0.2]; event = :lapse, basis = MT.ProbabilityBasis.Absolute)

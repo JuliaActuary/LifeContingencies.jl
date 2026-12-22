@@ -27,9 +27,10 @@ end
 A rule for [`MultipleDecrement`](@ref) in which death and lapse act together through the policy
 year, each with a constant force. The exits are shared in proportion to the two forces.
 
-In a year with a death rate of 1, such as the last one in a table, every exit is a death. A
-lapse rate of 1 raises a `DomainError`, because it would leave no deaths in that year. If those
-lapses happen at the anniversary, use [`EndOfPeriod`](@ref)`(:lapse)`.
+A rate of 1 has an infinite force, so its event takes every exit in that year. The last death
+rate in a table therefore leaves no lapses, and a lapse rate of 1 leaves no deaths. If everyone
+lapses at the anniversary instead, use [`EndOfPeriod`](@ref)`(:lapse)`, which keeps the year's
+deaths. Two rates of 1 in the same year raise a `DomainError`, because their shares are undefined.
 """
 struct ConstantForces end
 
@@ -53,10 +54,11 @@ function combine(q, rule::EndOfPeriod)
     return compose(stage(q, first_event), stage(q, rule.event))
 end
 function combine(q, ::ConstantForces)
-    haskey(q, :lapse) && isone(q.lapse) &&
-        throw(DomainError(q, "a lapse rate of 1 has an infinite force and would leave no deaths in that year; use EndOfPeriod(:lapse) for lapses at the anniversary"))
-    # the limit as the death rate approaches 1 and its force grows without bound
-    isone(q.death) && return stage(q, :death)
+    # the limit as a rate approaches 1 and its force grows without bound
+    certain = filter(k -> isone(q[k]), keys(q))
+    length(certain) > 1 &&
+        throw(DomainError(q, "two rates of 1 have infinite forces, so the shares of the exits are undefined; use EndOfPeriod to order the events"))
+    isempty(certain) || return stage(q, only(certain))
     h = map(p -> -log1p(-p), q)
     total = sum(values(h))
     iszero(total) && return Row(one(total), h)
