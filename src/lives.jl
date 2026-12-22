@@ -1,6 +1,5 @@
 # 'actuarial objects' that combine multiple forms of decrements (lapse, interest, death, etc)
 abstract type Life end
-include("binding.jl")
 
 """
     SingleLife(table; issue_age, issue_year=nothing, years=nothing, select=true,

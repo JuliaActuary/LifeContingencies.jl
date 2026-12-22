@@ -122,7 +122,7 @@ An exit occurs in the first stage or after staying active through it. The operat
 
 Taking only the stay probability preserves composition because the result is ``pr``. That simplification fails with recovery. Suppose an active life leaves with probability 0.2 each year and an inactive life returns with probability 0.5. The probability of being active in two years is ``0.8^2 + 0.2 \times 0.5 = 0.74``. Multiplying the two stay probabilities gives 0.64 and loses those who returned. Use a [multi-state model](multi-state-models.md) when the future depends on which state a life entered.
 
-`MultipleDecrement` takes annual absolute probabilities. An unknown basis requires an explicit assumption for that event. A dependent rate already reflects competing risks in its study, so applying the competition again can double count it. `ConstantForces()` replaces the ordering assumption with simultaneous constant forces. It rejects a certain exit because the implied force is infinite.
+`MultipleDecrement` takes annual absolute probabilities. An unknown basis requires an explicit assumption for that event. A dependent rate already reflects competing risks in its study, so applying the competition again can double count it. `ConstantForces()` replaces the ordering assumption with simultaneous constant forces. A rate of 1 implies an infinite force, which leaves nothing for the other event. We accept that for death, because a mortality table usually ends with a rate of 1. A lapse rate of 1 raises an error, since the model would otherwise drop that year's death claims.
 
 ## Why forward and backward values agree
 

@@ -93,7 +93,12 @@ end
     @test E.compose(a, b).exits == (death = 1 // 10, lapse = 9 // 50)
     @test E.compose(b, a).exits == (death = 2 // 25, lapse = 1 // 5)
     @test_throws MethodError E.compose(a, E.Row(1 // 1, (death = 0 // 1,)))
-    @test_throws DomainError E.combine((death = 1.0, lapse = 0.2), E.ConstantForces())
+    # a certain death takes every exit, which is the limit of the shares
+    @test E.combine((death = 1.0, lapse = 0.2), E.ConstantForces()) == E.stage((death = 1.0, lapse = 0.2), :death)
+    near = E.combine((death = 1 - 1.0e-12, lapse = 1.0e-9), E.ConstantForces())
+    @test near.exits.death ≈ 1 atol = 1.0e-9
+    @test_throws "EndOfPeriod(:lapse)" E.combine((death = 0.1, lapse = 1.0), E.ConstantForces())
+    @test_throws DomainError E.combine((death = 1.0, lapse = 1.0), E.ConstantForces())
     @test E.combine((death = 1.0e-20, lapse = 0.0), E.ConstantForces()).exits.death ≈ 1.0e-20
     death = MT.MortalityTable(MT.UltimateMortality([0.1, 0.1]; start_age = 40))
     lapse = MT.DecrementTable([0.2, 0.2]; event = :lapse, basis = MT.ProbabilityBasis.Absolute)
@@ -141,6 +146,39 @@ end
     @test_throws ArgumentError LC.SingleLife(basis; issue_year = 2025)
     @test_throws ArgumentError LC.SingleLife(basis; issue_year = nothing)
 end
+@testset "Decrements from a mortality basis" begin
+    t = MT.table(1118)
+    w = MT.DecrementTable([0.3 / k for k in 1:81]; event = :lapse, basis = MT.ProbabilityBasis.Absolute)
+    # through the last rate of the table, which is 1
+    for rule in (ordered, E.EndOfPeriod(:death), E.ConstantForces())
+        a = E.MultipleDecrement((death = t, lapse = w), rule; issue_age = 40, years = 81)
+        b = E.MultipleDecrement((death = LC.MortalityBasis(t; issue_age = 40), lapse = w), rule; years = 81)
+        @test a.rows == b.rows && a.info == b.info && a.choices == b.choices
+        final = E.project((;), a; grid = 0:81, initial).final
+        @test get(final, :active, 0.0) == 0
+        @test sum(values(final)) ≈ 1
+    end
+    # with constant forces, those who survive both events are the product of the two survivals
+    m = E.MultipleDecrement((death = t, lapse = w), E.ConstantForces(); issue_age = 40, years = 81)
+    q, l = MT.rates(t; issue_age = 40), MT.rates(w; issue_age = 40, years = 81)
+    @test all(m.rows[k].stay ≈ (1 - q[39 + k]) * (1 - l[39 + k]) for k in 1:81)
+    @test all(sum(m.rows[k].exits) ≈ 1 - m.rows[k].stay for k in 1:81)
+
+    basis = LC.MortalityBasis(t; issue_age = 40, years = 10)
+    death(b; kwargs...) = E.MultipleDecrement((; death = b), E.EndOfPeriod(:death); kwargs...)
+    @test death(basis; years = 10, issue_age = 40).rows == death(t; years = 10, issue_age = 40).rows
+    @test_throws "covers 10 policy years, not 11" death(basis; years = 11)
+    @test_throws ArgumentError death(basis; years = 0)
+    @test_throws "must match the mortality basis age 40" death(basis; years = 5, issue_age = 41)
+    @test_throws "supply issue_age" death(t; years = 5)
+    @test_throws ArgumentError E.MultipleDecrement((death = t, lapse = basis), ordered; issue_age = 40, years = 5)
+    # a cohort basis fixes the year, an undated one accepts it
+    dated = LC.MortalityBasis(MT.cohort(MT.table(3534), MT.table(3612); age = 65, year = 2025); issue_age = 66)
+    @test death(dated; years = 5).choices.issue_year == 2026
+    @test_throws ArgumentError death(dated; years = 5, issue_year = 2025)
+    @test death(basis; years = 5, issue_year = 2025).choices.issue_year == 2025
+end
+
 @testset "Survival vector of a life" begin
     q = MT.UltimateMortality([0.1, 0.2, 1.0]; start_age = 60)
     a, b = LC.SingleLife(q), LC.SingleLife(q; issue_age = 61)
