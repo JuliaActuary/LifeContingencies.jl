@@ -23,7 +23,13 @@ probability_type(life) = typeof(last(only(initial_distribution(life))))
 # a valuation from issue discounts from there, whatever its term.
 value_type(life, curve) = promote_type(probability_type(life), typeof(discount(curve, 0, 0)))
 
-death_payment(life) = TransitionPayment((interval, from, to) -> active(life, from) && !active(life, to) ? 1 : 0)
+insured_death(l::Life, from, to) = active(l, from) && !active(l, to)
+death_payment(life::Life) = TransitionPayment((i,s,t)->insured_death(life,s,t) ? 1 : 0)
+function death_payment(life::Life,term)
+    TransitionPayment(;settle=ceil) do interval,from,to
+        interval.stop<=term && insured_death(life,from,to) ? 1 : 0
+    end
+end
 
 # A unit at each of `dates`, which are sorted, while the life is in force.
 in_force_payment(life, dates) = StatePayment((t, state) -> active(life, state) && insorted(t, dates) ? 1 : 0)
@@ -82,18 +88,22 @@ Insurance(lc::LifeContingency, args...) = Insurance(lc.life, lc.int, args...)
 
 # The years a death benefit runs: its term, ending early at the last whole year the mortality
 # assumption covers. It may stop there only if no life remains in force.
-function benefit_years(ins::DeathBenefit)
-    horizon = omega(ins.life)
-    isnothing(ins.term) && isinf(horizon) &&
+benefit_years(ins::DeathBenefit) = benefit_years(ins.term, ins.life)
+function benefit_years(term, life)
+    horizon = omega(life)
+    isnothing(term) && isinf(horizon) &&
         throw(DomainError(horizon, "parametric mortality never reaches extinction, so a whole-life insurance needs a `term`"))
-    covered = isinf(horizon) ? ins.term : floor(Int, horizon)
-    years = isnothing(ins.term) ? covered : min(ins.term, covered)
-    continues = isnothing(ins.term) || ins.term > years
-    continues && !iszero(survival(ins.life, years)) && throw(beyond_assumption(ins.life, horizon))
+    covered = isinf(horizon) ? term : floor(Int, horizon)
+    years = isnothing(term) ? covered : min(term, covered)
+    continues = isnothing(term) || term > years
+    continues && !extinct(life, years) && throw(beyond_assumption(life, horizon))
     return years
 end
 
-unit_payments(ins::DeathBenefit) = (contract=(benefit=death_payment(ins.life),), grid=0:benefit_years(ins))
+function unit_payments(ins::DeathBenefit, life=ins.life)
+    n = benefit_years(ins.term, life)
+    (;contract=(benefit=death_payment(life,n),),grid=0:n)
+end
 
 abstract type AnnuityKind end
 struct Due <: AnnuityKind end
@@ -183,40 +193,17 @@ AnnuityImmediate(life, int, term=nothing; certain=0, start_time=0, frequency=1) 
     annuity(Immediate(), life, int, term; certain, start_time, frequency)
 AnnuityImmediate(lc::LifeContingency, args...; kwargs...) = AnnuityImmediate(lc.life, lc.int, args...; kwargs...)
 
-# How many periods after `start_time` the first payment falls.
-first_period(::Due) = 0
-first_period(::Immediate) = 1
-
-# Installment k is paid at start_time + (k - 1 + first_period) / frequency. Counting
-# installments in whole numbers keeps the schedule exact at any frequency.
-function schedule(ins::Annuity)
-    horizon = omega(ins.life)
-    in_term = isnothing(ins.term) ? nothing : ins.term * ins.frequency
-    isnothing(in_term) && isinf(horizon) &&
-        throw(DomainError(horizon, "parametric mortality never reaches extinction, so a life annuity needs a `term`"))
-    guaranteed = isnothing(in_term) ? ins.certain * ins.frequency : min(ins.certain * ins.frequency, in_term)
-    step = 1 / ins.frequency
-    first_date = ins.start_time + first_period(ins.kind) * step
-    # enough installment dates for the term, or to pass the end of the mortality assumption
-    available = isnothing(in_term) ? max(0, ceil(Int, (horizon - first_date) * ins.frequency) + 1) : in_term
-    dates = range(first_date; step, length=max(available, guaranteed))
-    # installments due no later than the end of the mortality assumption
-    covered = isinf(horizon) ? in_term : searchsortedlast(dates, horizon)
-    contingent_end = isnothing(in_term) ? covered : min(in_term, covered)
-    # whether life-contingent installments carry on past the end of the assumption
-    continues = isnothing(in_term) || in_term > max(covered, guaranteed)
-    return (; times=dates[1:max(guaranteed, contingent_end)], guaranteed, continues, horizon)
-end
+include("schedules.jl")
 
 # Guaranteed installments are a certain payment; the rest are paid while the life is in force.
-function unit_payments(ins::Annuity)
-    s = schedule(ins)
-    s.continues && !iszero(survival(ins.life, s.horizon)) && throw(beyond_assumption(ins.life, s.horizon))
+function unit_payments(ins::Annuity, life=ins.life)
+    s = schedule(ins, life)
+    s.continues && !extinct(life, s.horizon) && throw(beyond_assumption(life, s.horizon))
     guaranteed = s.times[1:s.guaranteed]
     contingent = s.times[s.guaranteed+1:end]
     contract = (
-        guaranteed=CertainPayment(guaranteed, fill(one(probability_type(ins.life)), length(guaranteed))),
-        contingent=in_force_payment(ins.life, contingent),
+        guaranteed=CertainPayment(guaranteed, fill(one(probability_type(life)), length(guaranteed))),
+        contingent=in_force_payment(life, contingent),
     )
     return (; contract, grid=from_issue(contingent), contingent)
 end
@@ -275,9 +262,9 @@ struct Endowment{L,Y} <: Insurance
 end
 Endowment(lc::LifeContingency, term) = Endowment(lc.life, lc.int, term)
 
-function unit_payments(ins::Endowment)
-    benefit_years(Insurance(ins.life, ins.int, ins.term)) # validate mortality coverage
-    contract = (death=death_payment(ins.life), maturity=in_force_payment(ins.life, ins.term:ins.term))
+function unit_payments(ins::Endowment, life=ins.life)
+    benefit_years(ins.term, life) # validate mortality coverage
+    contract = (death=death_payment(life,ins.term), maturity=in_force_payment(life, ins.term:ins.term))
     return (; contract, grid=0:ins.term)
 end
 
@@ -298,40 +285,24 @@ function check_valuation(time, phase, life, state)
         throw(ArgumentError("state must be one of $(Experimental.states(life)); got $state"))
 end
 
-# State and certain payments at a date; incoming transition payments have already settled.
-function payment_now(contract, t, state)
-    return sum(map(values(contract)) do c
-        c isa CertainPayment && return sum((a for (date, a) in zip(c.times, c.amounts) if date == t); init=zero(eltype(c.amounts)))
-        return Experimental.state_amount(c, t, state)
-    end)
+# What is left at `time`, from a grid that starts then. Incoming transition payments have settled;
+# payments scheduled at `time` itself are left only with `now`.
+remaining(c::TransitionPayment, time, now) = c
+remaining(c::StatePayment, time, now) = StatePayment((t, state) -> t > time || now ? c.f(t, state) : 0)
+function remaining(c::CertainPayment, time, now)
+    k = (now ? searchsortedfirst(c.times, time) : searchsortedlast(c.times, time) + 1):length(c.times)
+    return CertainPayment(c.times[k], c.amounts[k])
 end
 
 function conditional_product_value(ins, time, state, phase)
+    check_observation(ins, ins.life, time, state, phase)
     ins isa Union{DeathBenefit,Endowment} && !isinteger(time) &&
         throw(ArgumentError("conditional death-benefit values require an integer anniversary; an alive/dead state does not describe incurred-but-unpaid claims"))
     (; contract, grid) = unit_payments(ins)
     future_grid = sort!(unique!([time; filter(t -> t > time, collect(grid))]))
     T = value_type(ins.life, ins.int)
-    v = sum(present_values(contract, ins.life, ins.int; grid=future_grid, initial=[state => one(T)], numbertype=T))
-    (is_due(ins) && phase === :before) || (v -= payment_now(contract, time, state))
-    return benefit(ins) * v
-end
-
-# Projection loops can accumulate more than a few ulps of date drift. Use a small
-# period-based tolerance, retaining four ulps for lower-precision inputs. The
-# half-period cap prevents snapping across distinct payments.
-function valuation_time(ins::Insurance, time)
-    dates = timepoints(ins)
-    T = promote_type(typeof(time), eltype(dates))
-    isempty(dates) && return T(time)
-    frequency = ins isa Annuity ? ins.frequency : 1
-    i = searchsortedfirst(dates, time)
-    for k in (i-1, i)
-        checkbounds(Bool, dates, k) || continue
-        date = dates[k]
-        distance = abs(time - date)
-        tolerance = max(1e-9 / frequency, 4max(eps(float(time)), eps(float(date))))
-        distance <= tolerance && distance < 0.5 / frequency && return T(date)
-    end
-    return T(time)
+    left = map(c -> remaining(c, time, is_due(ins) && phase === :before), contract)
+    # only guarantees are left once the contingency has ended, and they need no mortality
+    active(ins.life, state) || (left = map(c -> c isa CertainPayment ? c : CertainPayment(1:0, 1:0), left))
+    return benefit(ins) * sum(present_values(left, ins.life, ins.int; grid=future_grid, initial=[state => one(T)], numbertype=T))
 end

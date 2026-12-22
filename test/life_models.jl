@@ -72,6 +72,30 @@ active_mass(contingency, occupancy) =
         @test valued.before[:dead] == (annuity=0.0, death=0.0)
     end
 
+    @testset "one joint law for survival, decrements and rows" begin
+        one = SingleLife(UltimateMortality([0.1, 0.2, 0.3, 1.0]))
+        other = SingleLife(UltimateMortality([0.2, 0.3, 0.4, 1.0]))
+        for contingency in (FirstToDie(), LastSurvivor())
+            joint = JointLife(one, other; contingency)
+            for (a, b) in ((0, 1), (1, 2), (0.25, 0.75), (0, 0.5), (0.5, 2))
+                @test survival(joint, a, b) + decrement(joint, a, b) ≈ 1
+                @test survival(joint, b) + decrement(joint, b) ≈ 1
+            end
+            row = transitions(joint, Interval(0, 1), (:alive, :alive))
+            in_force(statuses) = LifeContingencies.active(joint, statuses)
+            @test sum(p for (statuses, p) in row if in_force(statuses)) ≈ survival(joint, 1)
+            @test sum(p for (statuses, p) in row if !in_force(statuses)) ≈ decrement(joint, 1)
+        end
+
+        # rates of two number types: each life's probabilities still add up to one
+        mixed = JointLife(SingleLife(Float32[0.1, 0.1, 0]), SingleLife(zeros(3)); contingency=FirstToDie())
+        q = Float64(0.1f0)
+        @test present_value(Insurance(mixed, 0.0, 1)) == q
+        @test present_value(AnnuityImmediate(mixed, 0.0, 1)) == 1 - q
+        @test present_value(AnnuityDue(mixed, 0.0, 1)) == 1
+        @test survival(mixed, 2.0, 3) == 1   # nobody dies in the third year
+    end
+
     @testset "unsupported joint assumptions" begin
         single = SingleLife(UltimateMortality([0.5, 1.0]))
         joint = JointLife(lives=(single, single), joint_assumption=UnsupportedDependence(), contingency=LastSurvivor())

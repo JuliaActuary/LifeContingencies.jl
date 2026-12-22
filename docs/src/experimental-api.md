@@ -35,6 +35,17 @@ LifeContingencies.Experimental.policy_values
 LifeContingencies.Experimental.condition
 ```
 
+## Annual competing decrements
+
+See the [guide](competing.md) for a worked example.
+
+```@docs
+LifeContingencies.Experimental.MultipleDecrement
+LifeContingencies.Experimental.EndOfPeriod
+LifeContingencies.Experimental.ConstantForces
+LifeContingencies.Experimental.AssumeAbsolute
+```
+
 ## Results
 
 ```@docs

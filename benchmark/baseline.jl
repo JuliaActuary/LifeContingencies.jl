@@ -7,6 +7,9 @@
 
 using LifeContingencies, MortalityTables, FinanceCore
 using Printf
+if Base.find_package("FinanceModels") !== nothing
+    import FinanceModels
+end
 
 const SAMPLES = 20
 const SAMPLE_SECONDS = 0.01
@@ -38,7 +41,7 @@ function mortality_reads(n)
     return m.reads[]
 end
 
-vbt = MortalityTables.table("2001 VBT Residual Standard Select and Ultimate - Male Nonsmoker, ANB")
+vbt = MortalityTables.table(1118)
 lc = LifeContingency(SingleLife(vbt.select[30], issue_age=30), 0.05)
 
 cia_male = MortalityTables.table("1986-92 CIA – Male Smoker, ANB")
@@ -49,6 +52,17 @@ println("Julia ", VERSION, ", MortalityTables ", pkgversion(MortalityTables), ",
 println()
 @printf("%-44s %15s %18s\n", "workload", "min time", "allocated")
 report("whole life PV (2001 VBT select, age 30)", () -> present_value(Insurance(lc)))
+let life = SingleLife(vbt.select[30])
+    flat = Insurance(LifeContingency(life, 0.04))
+    report("whole life PV (1118 age 30, flat 4%)", () -> present_value(flat))
+    if isdefined(@__MODULE__, :FinanceModels)
+        curve = Insurance(LifeContingency(life, FinanceModels.Yield.Constant(0.04)))
+        @assert present_value(curve) ≈ present_value(flat)
+        report("whole life PV (1118 age 30, Constant 4%)", () -> present_value(curve))
+    else
+        @info "Include FinanceModels in the benchmark environment to measure Yield.Constant"
+    end
+end
 report("annuity due PV (2001 VBT select, age 30)", () -> present_value(AnnuityDue(lc)))
 report("monthly annuity due PV, 10 years certain", () -> present_value(AnnuityDue(lc; certain=10, frequency=12)))
 report("net premium reserves, durations 1-70", () -> sum(t -> reserve_premium_net(lc, t), 1:70))

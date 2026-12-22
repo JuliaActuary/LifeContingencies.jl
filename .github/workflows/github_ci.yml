@@ -4,6 +4,9 @@ on:
   push:
     branches: [master]
     tags: ['*']
+# Remove the paired checkout and path overrides once MT 4 is in General.
+env:
+  MT_REV: 18750d820b82ba87b01cb0f5e3bf1c05cee25207
 jobs:
   test:
     name: Julia ${{ matrix.version }} - ${{ matrix.os }} - ${{ matrix.arch }}
@@ -26,11 +29,24 @@ jobs:
             os: ubuntu-latest
             experimental: true
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
+      - name: Check out the matching MortalityTables revision
+        uses: actions/checkout@v4
+        with:
+          repository: JuliaActuary/MortalityTables.jl
+          ref: ${{ env.MT_REV }}
+          path: paired-mortality
+          persist-credentials: false
       - uses: julia-actions/setup-julia@v1
         with:
           version: ${{ matrix.version }}
           arch: ${{ matrix.arch }}
+      - name: Resolve tests with MortalityTables 4
+        shell: julia --project=. {0}
+        run: |
+          using Pkg
+          Pkg.develop(path=joinpath(pwd(), "paired-mortality"))
+          Pkg.instantiate()
       - uses: julia-actions/julia-buildpkg@latest
       - uses: julia-actions/julia-runtest@latest
       - uses: julia-actions/julia-processcoverage@v1
@@ -47,16 +63,25 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pull-requests: read
       statuses: write
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
+      - name: Check out the matching MortalityTables revision
+        uses: actions/checkout@v4
+        with:
+          repository: JuliaActuary/MortalityTables.jl
+          ref: ${{ env.MT_REV }}
+          path: paired-mortality
+          persist-credentials: false
       - uses: julia-actions/setup-julia@v1
         with:
           version: '1'
       - run: |
           julia --project=docs -e '
             using Pkg
-            Pkg.develop(PackageSpec(path=pwd()))
+            Pkg.develop([PackageSpec(path=pwd()),
+                         PackageSpec(path=joinpath(pwd(), "paired-mortality"))])
             Pkg.instantiate()'
       - run: julia --project=docs docs/make.jl
         env:

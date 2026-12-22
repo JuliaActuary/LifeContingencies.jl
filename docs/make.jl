@@ -24,12 +24,14 @@ makedocs(;
         ],
         "Multi-state models" => [
             "Building multi-state models" => "multi-state-models.md",
+            "Annual competing decrements" => "competing.md",
             "LTC worked example" => "ltc.md",
         ],
+        "Design and internals" => "design.md",
         "Reference and upgrading" => [
             "Stable API" => "api.md",
             "Experimental API" => "experimental-api.md",
-            "Migrating to 3.0" => "migration.md",
+            "Migrating to 4.0" => "migration.md",
         ],
     ],
     plugins=[CodeBlocks()],
@@ -40,5 +42,6 @@ makedocs(;
 
 deploydocs(;
     repo="github.com/JuliaActuary/LifeContingencies.jl",
-    devbranch="master"
+    devbranch="master",
+    push_preview=true
 )

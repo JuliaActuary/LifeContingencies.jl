@@ -6,6 +6,7 @@ import FinanceCore: present_value, discount
 
 const mt = MortalityTables
 
+include("binding.jl")
 include("engine.jl")
 using .Experimental: StatePayment, TransitionPayment, CertainPayment, project, present_values, policy_values, condition
 include("lives.jl")
@@ -13,7 +14,7 @@ include("lives.jl")
 export LifeContingency,
     Insurance, Endowment, PricedPolicy, policy_value, AnnuityDue, AnnuityImmediate,
     APV,
-    SingleLife, Independent, Frasier, JointLife,
+    MortalityBasis, SingleLife, Independent, Frasier, JointLife,
     LastSurvivor, FirstToDie,
     survival,
     reserve_premium_net,
@@ -91,11 +92,13 @@ julia> survival(lc, 1, 3)
 0.5599999999999999
 
 julia> decrement(lc, 1, 3)
-0.44000000000000006
+0.44
 ```
 """
 mt.survival(lc::LifeContingency, to_time) = survival(lc.life, to_time)
 mt.survival(lc::LifeContingency, from_time, to_time) = survival(lc.life, from_time, to_time)
+mt.decrement(lc::LifeContingency, t) = mt.decrement(lc.life,t)
+mt.decrement(lc::LifeContingency, a,b) = mt.decrement(lc.life,a,b)
 
 FinanceCore.discount(lc::LifeContingency, t) = discount(lc.int, t)
 FinanceCore.discount(lc::LifeContingency, t1, t2) = discount(lc.int, t1, t2)
@@ -103,5 +106,6 @@ FinanceCore.discount(lc::LifeContingency, t1, t2) = discount(lc.int, t1, t2)
 include("products.jl")
 include("textbook.jl")
 include("policies.jl")
+include("show.jl")
 
 end # module

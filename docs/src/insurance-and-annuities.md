@@ -157,7 +157,7 @@ e = Endowment(short_lc, 2)
 (time = collect(timepoints(e)), expected_amount = cashflows(e), pv = present_value(e))
 ```
 
-## Known current statuses and payment phases
+## [Known current statuses and payment phases](@id observed-status)
 
 `present_value(product, t; state=...)` values from the supplied current status. For an
 annuity, `:dead` retains only the remaining guarantees. It never divides unconditional
@@ -174,3 +174,21 @@ g = AnnuityDue(lc, 3; certain=2)
 @assert present_value(g, 1; state=:dead, phase=:after) == 0
 (alive_value = present_value(g, 1; state=:alive), beneficiary_value = present_value(g, 1; state=:dead))
 ```
+
+An observed status replaces the projection from issue. A life observed alive therefore needs
+rates from that date to the last payment that depends on survival, or a rate of 1 in between.
+In this example the only rate of 1 applies before the observation, so the rates do not say
+how many of the remaining payments will be made:
+
+```@example products
+short_table = SingleLife(UltimateMortality([0.1, 1.0]; start_age=60))
+try
+    present_value(AnnuityDue(short_table, 0.05, 10), 3; state=:alive)
+catch err
+    @assert err isa DomainError
+    Text(sprint(showerror, err))
+end
+```
+
+A contract without a term runs to the end of the rates. For a life observed alive on that
+date, only an installment due then is left.

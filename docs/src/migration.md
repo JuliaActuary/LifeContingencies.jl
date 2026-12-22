@@ -1,8 +1,26 @@
-# Migrating to 3.0
+# Migrating to 4.0
+
+## Version 4
+
+- Use Julia 1.10 or newer and MortalityTables 4. Pass `SingleLife(MortalityTables.table(1118); issue_age=40)` to bind a checked table. Vectors are copied. Rebind after editing. Use the original issue year for cohorts and retain it during revaluation.
+- To [share rates across lives](@ref shared-mortality), construct `basis = MortalityBasis(table; issue_age=40)` once and pass it to `SingleLife(basis)`. Treat shared rates as read-only.
+- A grouped table such as 352 takes the actual issue age. A missing row fails at construction. A lapse table cannot supply single-life mortality.
+- `Experimental.MultipleDecrement` supports annual death and optional lapse. Name the insured transition explicitly. The example in the annual competing decrements guide shows how to price and revalue it.
+- Annual claims retain their settlement dates on finer observation grids. The direct decrement preserves tiny death payments. Conditional death-benefit values require a policy anniversary. The priced premium stays fixed under revaluation.
+- Pass `state=:alive` only with rates that cover the rest of the contract. `present_value`, `policy_value` and `reserve_premium_net` raise a `DomainError` when the rates end before the last payment that depends on survival and have no rate of 1 from the valuation date on. 3.0 missed this when a rate of 1 applied before the valuation date. It then returned a number, such as 0 for term insurance.
+- For a life observed alive on the date its rates end, `policy_value` includes a premium or an installment due then, as `present_value` does. The last value of a whole-life column with `state=:alive` is therefore minus the premium. It used to be 0.
+- Only a rate of 1 shows that everyone has died. `survival(life, s, t)` past the end of the rates raises a `DomainError` if the only rate of 1 applies before `s`. Whole-life products and commutation sums raise one if survival only rounds to zero.
+- Values after a payment no longer lose amounts much smaller than that payment. `Experimental.policy_values` rejects a terminal value of `nothing`, which counted as zero.
+
+- `survival(life)` returns a vector, as `survival` of a product does. It used to return an iterator, so `survival(life)[1]` failed.
+
+See [Annual competing decrements](competing.md).
+
+## Migrating from 2.x to 3.0
 
 3.0 preserves the public textbook constructor names and rebuilds their probability and
 valuation calculations over a shared finite-state engine. Where results change, 3.0 is
-correcting them; each change is listed below. Use this guide alongside [NEWS](https://github.com/JuliaActuary/LifeContingencies.jl/blob/master/NEWS.md).
+correcting them, and the main changes are listed below.
 
 ## Environment and fractional assumptions
 

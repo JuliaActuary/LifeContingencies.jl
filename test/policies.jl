@@ -117,10 +117,74 @@ end
     end
 end
 
+@testset "only the payments that remain are valued" begin
+    # a claim far smaller than the premium that was just paid
+    tiny = LifeContingency(SingleLife([1e-20]), 0.0)
+    policy = PricedPolicy(Insurance(tiny, 1), AnnuityDue(tiny, 1); premium=1)
+    @test policy_value(policy, 0; phase=:after) == 1e-20
+    @test policy_value(policy, 0; phase=:after, state=:alive) == 1e-20
+    unlikely = AnnuityDue(SingleLife([1 - 2.0^-53, 1.0]), 0.0, 2)
+    @test present_value(unlikely, 0; phase=:after, state=:alive) == 2.0^-53
+
+    # a life observed alive after a rate of one can still claim the last installment
+    late = LifeContingency(SingleLife([1.0, 0.25]), 0.0)
+    annuity = AnnuityImmediate(late, 2)
+    paid_up = PricedPolicy(annuity, AnnuityDue(late, 0); premium=0)
+    @test present_value(annuity, 1; state=:alive) == 0.75
+    @test policy_value(paid_up, 1; state=:alive) == 0.75
+    @test policy_value(paid_up, 0:2; state=:alive) == [0, 0.75, 0]
+end
+
+@testset "an observed life needs rates from the observation on" begin
+    life = SingleLife([0.1, 1.0])
+    insurance, due, immediate = Insurance(life, 0.0, 10), AnnuityDue(life, 0.0, 10), AnnuityImmediate(life, 0.0, 10)
+    for (product, at_one) in (insurance => 1, due => 1, immediate => 0)
+        # the rate of one is still ahead of a life alive at time 1, and not of one alive at 2 or 3
+        @test present_value(product, 1; state=:alive) == at_one
+        @test_throws DomainError present_value(product, 2; state=:alive)
+        @test_throws DomainError present_value(product, 3; state=:alive)
+        @test present_value(product, 3; state=:dead) == 0
+        @test present_value(product, 3) == 0
+        @test present_value(product, 10; state=:alive, phase=:after) == 0
+    end
+    policy = PricedPolicy(insurance, due)
+    @test policy_value(policy, 1; state=:alive) ≈ 1 - policy.premium
+    @test_throws DomainError policy_value(policy, 3; state=:alive)
+    @test_throws DomainError policy_value(policy, 0:3; state=:alive)
+    @test policy_value(policy, 3) == policy_value(policy, 3; state=:dead) == 0
+
+    # a rate of one before the observation does not end the contract either
+    early = SingleLife([1.0, 0.25])
+    @test present_value(Insurance(early, 0.0, 2), 1; state=:alive) == 0.25
+    @test_throws DomainError present_value(Insurance(early, 0.0, 3), 1; state=:alive)
+    @test_throws DomainError present_value(Insurance(early, 0.0), 1; state=:alive)
+    @test_throws DomainError policy_value(PricedPolicy(Insurance(early, 0.0, 3), AnnuityDue(early, 0.0, 1)), 1; state=:alive)
+
+    # guaranteed installments need no rates
+    guaranteed = AnnuityDue(life, 0.0, 5; certain=5)
+    @test present_value(guaranteed, 3; state=:alive) == present_value(guaranteed, 3; state=:dead) == 2
+
+    # a contract for life ends with the rates: an installment due then is all that is left
+    whole_life = PricedPolicy(Insurance(life, 0.0), AnnuityDue(life, 0.0))
+    @test present_value(whole_life.benefit, 2; state=:alive) == 0
+    @test present_value(whole_life.premiums, 2; state=:alive) == 1
+    @test policy_value(whole_life, 2:3; state=:alive) == [-whole_life.premium, 0]
+    @test policy_value(whole_life, 2:3; state=:alive, phase=:after) == [0, 0]
+    @test policy_value(whole_life, 2:3) == [0, 0]
+    @test reserve_premium_net(life, 0.0, 2:3; state=:alive) == [-whole_life.premium, 0]
+    @test_throws DomainError reserve_premium_net(early, 0.0, 1; state=:alive)
+
+    # for two lives, only those observed alive matter
+    joint = JointLife(life, SingleLife([0.1, 0.1, 0.1, 1.0]); contingency=LastSurvivor())
+    @test present_value(Insurance(joint, 0.0), 3; state=(:dead, :alive)) == 1
+    @test_throws DomainError present_value(Insurance(joint, 0.0), 3; state=(:alive, :alive))
+end
+
 struct ReserveCountedMortality <: AbstractVector{Float64}
     rates::Vector{Float64}
     reads::Base.RefValue{Int}
 end
+Base.copy(q::ReserveCountedMortality) = ReserveCountedMortality(copy(q.rates), q.reads)
 Base.size(q::ReserveCountedMortality) = size(q.rates)
 Base.IndexStyle(::Type{ReserveCountedMortality}) = IndexLinear()
 Base.getindex(q::ReserveCountedMortality, i::Int) = (q.reads[] += 1; q.rates[i])
@@ -210,11 +274,13 @@ end
     @test (@inferred policy_value(policy, 0:75)) isa Vector{Float64}
     @test (@inferred policy_value(policy, 10)) isa Float64
     @test (@inferred present_value(Insurance(lc), 10.0)) isa Float64
-    for product in (Insurance(lc), Insurance(lc, 20), Endowment(lc, 20)), phase in (:before, :after)
+    insurances = (Insurance(lc), Insurance(lc, 20), Endowment(lc, 20))
+    annuities = (AnnuityDue(lc), AnnuityImmediate(lc), AnnuityDue(lc; certain=20, frequency=12))
+    for product in insurances, phase in (:before, :after)
         @test (@inferred present_value(product, 10.0; phase)) isa Float64
         @test (@inferred present_value(product, 5.5; phase)) isa Float64
     end
-    for product in (AnnuityDue(lc), AnnuityImmediate(lc), AnnuityDue(lc; certain=20, frequency=12)), state in (:alive, :dead), phase in (:before, :after)
+    for product in (insurances..., annuities...), state in (:alive, :dead), phase in (:before, :after)
         @test (@inferred present_value(product, 10.0; state, phase)) isa Float64
     end
     @test policy_value(policy, [10]) == [policy_value(policy, 10)]

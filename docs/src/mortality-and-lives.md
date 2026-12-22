@@ -10,19 +10,65 @@ It does not select a new mortality-table row at the valuation date.
 using LifeContingencies, MortalityTables
 
 vbt = MortalityTables.table("2001 VBT Residual Standard Select and Ultimate - Male Nonsmoker, ANB")
-selected = SingleLife(vbt.select[30])
+selected = SingleLife(vbt; issue_age=30)
 same_selection = SingleLife(vbt.select; issue_age=30)
-ultimate = SingleLife(vbt.ultimate; issue_age=60)
+ultimate = SingleLife(vbt; issue_age=60, select=false)
 @assert selected.mortality == same_selection.mortality
 (select_issue_age = selected.issue_age, ultimate_issue_age = ultimate.issue_age,
  select_ten_year_survival = survival(selected, 10))
 ```
 
-Pass a rate vector, a select table's vector of rows, or a supported parametric law. Passing
-the entire `MortalityTable` is ambiguous; choose its select or ultimate data first. Rate-vector
+Use a mortality table with the actual issue age, a rate vector, exact-age rows or a parametric law.
+`SingleLife(table; issue_age)` copies the selected rates once. Pass `allow_open_band=true`
+to extend a documented open band. Use `years` to limit table binding. Rate-vector
 indices are attained ages, and issue age defaults to the first index. A plain Julia vector
 starts at index 1, so `SingleLife([0.01, 0.02])` describes a life aged 1 at issue. Use
 `UltimateMortality(rates; start_age=x)` to index the rates from age `x`.
+
+## [Reusing mortality rates](@id shared-mortality)
+
+Products built from one life already share its rates. When several lives use the
+same annual rates, build a `MortalityBasis` once. Each life can have its own
+starting status and fractional-age assumption.
+
+```@example mortality
+basis = MortalityBasis(vbt; issue_age=40)
+first_life = SingleLife(basis; issue_year=2024)
+second_life = SingleLife(basis; issue_year=2025, fractional_assump=ConstantForce())
+@assert first_life.basis === second_life.basis === basis
+@assert first_life.info === basis.info
+@assert survival(first_life, 10) ≈ survival(second_life, 10)
+(first_life.issue_year, second_life.issue_year)
+```
+
+The basis owns a checked copy of the selected rates and keeps the table information
+once for all lives that share it. `life.basis` gives you that same object.
+`life.issue_age`, `life.mortality` and `life.info` read directly from it.
+The life keeps its own issue year, starting status and fractional-age assumption.
+For a vector or parametric law, `life.basis` and `life.info` are `nothing`.
+
+Editing the original table leaves existing lives unchanged. The fields of a
+basis are fixed. Treat `life.mortality` as read-only because
+mutating it affects every life sharing those rates. Build a new basis when the
+assumption changes.
+
+Here every policy uses the same table, select rule and 20-year horizon. Its
+rates depend only on issue age, so that is the only key the dictionary needs.
+
+```@example mortality
+policies = [(age=40, year=2024), (age=55, year=2024), (age=40, year=2025)]
+bases = Dict(age => MortalityBasis(vbt; issue_age=age, years=20)
+             for age in unique(p.age for p in policies))
+contracts = [Insurance(SingleLife(bases[p.age]; issue_year=p.year), 0.04, 20)
+             for p in policies]
+@assert contracts[1].life.mortality === contracts[3].life.mortality
+present_value.(contracts)
+```
+
+Include any other choices that affect the rates in your key. In particular,
+a cohort follows a specific sequence of calendar years. Its basis takes the issue
+year from the cohort and the starting age. The life inherits that year and rejects
+a conflicting one.
 
 ## Durations, ages and fractional survival
 
@@ -46,7 +92,7 @@ Fractional times use `UniformDeaths()` by default. Alternatives are `ConstantFor
  for a in (UniformDeaths(), ConstantForce(), Balducci())]
 ```
 
-MortalityTables 3 derives conditional fractional survival consistently with the underlying
+MortalityTables 4 derives conditional fractional survival consistently with the underlying
 survival function. On supported intervals these probabilities compose:
 
 ```@example mortality
@@ -126,9 +172,12 @@ age, and reaching it does not by itself prove extinction.
 
 | Assumption | What is known at its end? | Product consequence |
 |---|---|---|
-| Rate vector reaching a rate of 1 | The life dies by the end of that rate's year | Survival beyond it is zero, so lifetime products are defined |
+| Rate vector reaching a rate of 1 | A life alive before that rate's year dies by its end | Survival beyond it is zero, so lifetime products are defined |
 | Rate vector ending without reaching 1 | Survival beyond the table is unknown | Contingent payments past the end raise a `DomainError` |
 | Parametric law | Support follows the law's domain, possibly infinite or fractional | Give textbook products an explicit supported term |
+
+Only a rate of 1 counts. A survival probability that is too small for its number type and
+rounds to zero does not show that everyone has died.
 
 A vector whose last rate is at age 100 covers the year beginning at 100. For issue age 60,
 its life horizon is `100 - 60 + 1 = 41`. A parametric law instead uses its own terminal age
