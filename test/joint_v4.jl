@@ -192,6 +192,33 @@ end
     @test_throws DomainError MT.survival(LC.SingleLife(MT.Gompertz(a = 0.0002, b = 0.13); issue_age = 40))
 end
 
+@testset "One-line printing" begin
+    t = MT.table(1118)
+    table = "rates for ages 40:120 from SOA 1118 blocks 1, 2"
+    life = LC.SingleLife(t; issue_age = 40)
+    @test string(LC.MortalityBasis(t; issue_age = 40)) == "MortalityBasis(issue_age=40, $table)"
+    @test string(life) == "SingleLife(issue_age=40, $table)"
+    @test string(LC.SingleLife([0.1, 0.2]; alive = false, issue_year = 2025, fractional_assump = MT.Balducci())) ==
+        "SingleLife(issue_age=1, issue_year=2025, alive=false, fractional_assump=$(MT.Balducci()), rates for ages 1:2)"
+    @test occursin("Makeham", string(LC.SingleLife(MT.Gompertz(a = 0.0002, b = 0.13); issue_age = 40)))
+    cohort = MT.cohort(MT.table(3534), MT.table(3612); age = 65, year = 2025)
+    @test occursin("from SOA 3534 block 1, cohort aged 65 in 2025, improved from 2012", string(LC.SingleLife(cohort; issue_age = 65)))
+    lc = LC.LifeContingency(life, 0.04)
+    @test string(lc) == "LifeContingency($life, 0.04)"
+    @test string(LC.Insurance(lc)) == "Insurance($life, 0.04)"
+    @test string(LC.Endowment(lc, 10)) == "Endowment($life, 0.04, 10)"
+    @test string(LC.AnnuityDue(lc)) == "AnnuityDue($life, 0.04)"
+    @test string(LC.AnnuityImmediate(lc, 10; certain = 2, frequency = 12)) == "AnnuityImmediate($life, 0.04, 10; certain=2, frequency=12)"
+    joint = LC.JointLife(life, life; contingency = LC.LastSurvivor())
+    @test string(joint) == "JointLife($life, $life; contingency=$(LC.LastSurvivor()))"
+    policy = LC.PricedPolicy(LC.Insurance(lc, 10), LC.AnnuityDue(lc, 10); premium = 0.01)
+    @test string(policy) == "PricedPolicy(Insurance($life, 0.04, 10), AnnuityDue($life, 0.04, 10); premium=0.01)"
+    m = E.MultipleDecrement((death = t, lapse = MT.table(1701)), ordered; issue_age = 40, years = 10, assume = assumed)
+    @test startswith(string(m), "MultipleDecrement(issue_age=40, years=10, rule=")
+    @test endswith(string(m), ", death from SOA 1118 blocks 1, 2, lapse from SOA 1701 block 1)")
+    @test !any(x -> occursin('\n', repr("text/plain", x)), (life, joint, lc, policy, m))
+end
+
 @testset "Revaluing on a cohort" begin
     static, scale = MT.table(3534), MT.table(3612)
     cohort(age) = MT.cohort(static, scale; age, year = 2025)

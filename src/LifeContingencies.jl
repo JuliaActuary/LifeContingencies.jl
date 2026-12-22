@@ -106,5 +106,6 @@ FinanceCore.discount(lc::LifeContingency, t1, t2) = discount(lc.int, t1, t2)
 include("products.jl")
 include("textbook.jl")
 include("policies.jl")
+include("show.jl")
 
 end # module
