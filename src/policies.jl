@@ -21,14 +21,21 @@ end
 Base.broadcastable(p::PricedPolicy) = Ref(p)
 
 same_life(a::SingleLife, b::SingleLife) =
-    same_origin(a, b) && isequal(a.mortality, b.mortality) && isequal(a.fractional_assump, b.fractional_assump)
+    same_origin(a, b) && a.issue_year == b.issue_year && isequal(a.mortality, b.mortality) && isequal(a.fractional_assump, b.fractional_assump)
 same_life(a::JointLife, b::JointLife) =
     same_origin(a, b) && isequal(a.joint_assumption, b.joint_assumption) && all(same_life.(a.lives, b.lives))
 same_life(a::Life, b::Life) = false
-same_origin(a::SingleLife, b::SingleLife) = a.issue_age == b.issue_age && a.issue_year == b.issue_year && a.alive == b.alive
+same_origin(a::SingleLife, b::SingleLife) = a.issue_age == b.issue_age && a.alive == b.alive
 same_origin(a::JointLife, b::JointLife) =
     isequal(a.contingency, b.contingency) && all(same_origin.(a.lives, b.lives))
 same_origin(a::Life, b::Life) = false
+
+# The recorded issue year, or `nothing`. Joint lives share one, whichever life records it.
+issue_year(l::SingleLife) = l.issue_year
+function issue_year(l::JointLife)
+    a, b = map(issue_year, l.lives)
+    return isnothing(a) ? b : a
+end
 
 function check_common_basis(b, p)
     p.certain == 0 || throw(ArgumentError("premium annuities cannot guarantee premiums after death; use certain=0"))
@@ -100,6 +107,10 @@ function policy_basis(policy, basis)
     basis isa LifeContingency || throw(ArgumentError("basis must be a LifeContingency"))
     same_origin(policy.benefit.life, basis.life) ||
         throw(ArgumentError("valuation basis must retain original age origins, starting statuses, life order and contingency"))
+    # a missing year is unknown rather than different: an undated table can be revalued on a cohort
+    issued, valued = issue_year(policy.benefit.life), issue_year(basis.life)
+    compatible(issued, valued) ||
+        throw(ArgumentError("the valuation basis has issue year $valued, but the policy was issued in $issued"))
     return basis
 end
 
@@ -129,7 +140,8 @@ include("policy_values.jl")
 
 Prospective benefit values less the policy's scheduled premiums at integer anniversaries.
 A new `LifeContingency` `basis` changes valuation assumptions while retaining the stored
-premium. This does not recompute a valuation net premium. A collection returns a numeric
+premium. This does not recompute a valuation net premium. The basis keeps the issue ages and
+starting statuses, and the issue year if both record one. A collection returns a numeric
 vector in the supplied order, using one occupancy pass and one backward pass.
 
 By default, condition on the contingency remaining active; `state` supplies a known status.

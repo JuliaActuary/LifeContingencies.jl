@@ -182,6 +182,8 @@ policy_value(endowment_policy, 0:3)
 
 A complete `basis=LifeContingency(...)` replaces valuation mortality and interest.
 It retains the original age origins, starting statuses, joint contingency and life order.
+If the policy and the basis both record an issue year, the years must match. A policy priced on
+a table without one can be revalued on a cohort.
 Contract terms and payment rules remain fixed; lifetime horizons follow the new mortality.
 The stored premium remains the premium established on the issue basis.
 

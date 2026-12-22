@@ -141,6 +141,48 @@ end
     @test_throws ArgumentError LC.SingleLife(basis; issue_year = 2025)
     @test_throws ArgumentError LC.SingleLife(basis; issue_year = nothing)
 end
+@testset "Revaluing on a cohort" begin
+    static, scale = MT.table(3534), MT.table(3612)
+    cohort(age) = MT.cohort(static, scale; age, year = 2025)
+    lc(life) = LC.LifeContingency(life, 0.04)
+    price(life; kwargs...) = LC.PricedPolicy(LC.Insurance(lc(life)), LC.AnnuityDue(lc(life)); kwargs...)
+    life(t; kwargs...) = LC.SingleLife(t; issue_age = 65, kwargs...)
+    # the value at year 5 of a policy issued at 65 that is still in force, from the rates alone
+    function expected(q, premium)
+        alive, value = 1.0, 0.0
+        for x in 70:lastindex(q)
+            value -= alive * premium * 1.04^(70 - x)
+            value += alive * q[x] * 1.04^(69 - x)
+            alive *= 1 - q[x]
+        end
+        return value
+    end
+    policy = price(life(static))
+    @test policy.benefit.life.issue_year === nothing
+    revalued = LC.policy_value(policy, 5; basis = lc(life(cohort(65))))
+    @test revalued ≈ expected(cohort(65).ultimate, policy.premium)
+    @test revalued < LC.policy_value(policy, 5)
+    # a policy that records its issue year has the same value, on a basis with or without one
+    dated = price(life(static; issue_year = 2025))
+    @test LC.policy_value(dated, 5; basis = lc(life(cohort(65)))) == revalued
+    @test LC.policy_value(price(life(cohort(65)); premium = policy.premium), 5; basis = lc(life(static))) ≈
+        LC.policy_value(policy, 5)
+    # two different years contradict each other, and the error names them
+    other = price(life(static; issue_year = 2024))
+    @test_throws "issue year 2025, but the policy was issued in 2024" LC.policy_value(other, 5; basis = lc(life(cohort(65))))
+    # the products of one policy still share one issue year
+    @test_throws ArgumentError LC.PricedPolicy(LC.Insurance(lc(life(static))), LC.AnnuityDue(lc(life(static; issue_year = 2025))))
+    # joint lives have one issue year, whichever life records it
+    joint(a, b) = LC.JointLife(a, b; contingency = LC.LastSurvivor())
+    second(t; kwargs...) = LC.SingleLife(t; issue_age = 60, kwargs...)
+    both = lc(joint(life(cohort(65)), second(cohort(60))))
+    @test LC.policy_value(price(joint(life(static), second(static))), 5; basis = both) ==
+        LC.policy_value(price(joint(life(static; issue_year = 2025), second(static))), 5; basis = both)
+    @test_throws "issue year 2025, but the policy was issued in 2024" LC.policy_value(
+        price(joint(life(static), second(static; issue_year = 2024))), 5;
+        basis = lc(joint(life(cohort(65)), second(static)))
+    )
+end
 @testset "Reusable mortality basis" begin
     t = MT.table(1118)
     basis = LC.MortalityBasis(t; issue_age = 40, issue_year = 2025, years = 4)
