@@ -141,6 +141,19 @@ end
     @test_throws ArgumentError LC.SingleLife(basis; issue_year = 2025)
     @test_throws ArgumentError LC.SingleLife(basis; issue_year = nothing)
 end
+@testset "Survival vector of a life" begin
+    q = MT.UltimateMortality([0.1, 0.2, 1.0]; start_age = 60)
+    a, b = LC.SingleLife(q), LC.SingleLife(q; issue_age = 61)
+    @test MT.survival(a) isa Vector{Float64}
+    @test MT.survival(a) ≈ [1, 0.9, 0.72, 0]
+    @test MT.survival(a)[2] == MT.survival(a, 1)
+    for contingency in (LC.LastSurvivor(), LC.FirstToDie())
+        life = LC.JointLife(a, b; contingency)
+        @test MT.survival(life) == [MT.survival(life, t) for t in 0:MT.omega(life)]
+    end
+    @test_throws DomainError MT.survival(LC.SingleLife(MT.Gompertz(a = 0.0002, b = 0.13); issue_age = 40))
+end
+
 @testset "Revaluing on a cohort" begin
     static, scale = MT.table(3534), MT.table(3612)
     cohort(age) = MT.cohort(static, scale; age, year = 2025)

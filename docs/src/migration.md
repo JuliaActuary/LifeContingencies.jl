@@ -12,6 +12,8 @@
 - Only a rate of 1 shows that everyone has died. `survival(life, s, t)` past the end of the rates raises a `DomainError` if the only rate of 1 applies before `s`. Whole-life products and commutation sums raise one if survival only rounds to zero.
 - Values after a payment no longer lose amounts much smaller than that payment. `Experimental.policy_values` rejects a terminal value of `nothing`, which counted as zero.
 
+- `survival(life)` returns a vector, as `survival` of a product does. It used to return an iterator, so `survival(life)[1]` failed.
+
 See [Annual competing decrements](competing.md).
 
 ## Migrating from 2.x to 3.0

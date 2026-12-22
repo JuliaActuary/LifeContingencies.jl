@@ -254,12 +254,14 @@ starting_state(l::JointLife) = map(starting_state, l.lives)
 """
     survival(life)
 
-Return a survival vector for the given life.
+A vector of the probabilities of being in force at each whole year from issue through
+`omega(life)`. Its first element is for the date of issue, so `survival(life)[t + 1]` equals
+`survival(life, t)`. A mortality law without a last age raises a `DomainError`.
 """
 function mt.survival(l::L) where {L<:Life}
     ω = omega(l)
     isfinite(ω) || throw(DomainError(ω, "supply explicit finite dates, for example survival.(life, 0:20), for an unbounded mortality law"))
-    return Iterators.map(t -> survival(l, t), 0:ω)
+    return [survival(l, t) for t in 0:ω]
 end
 
 """
